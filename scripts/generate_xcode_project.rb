@@ -71,6 +71,17 @@ def add_resource(project, target, relative_path)
   target.resources_build_phase.add_file_reference(file_ref)
 end
 
+def normalize_sdk_framework_references(project)
+  project.files.each do |file_ref|
+    match = file_ref.path&.match(%r{(?:Platforms/[^/]+\.platform/Developer/SDKs/[^/]+\.sdk/)?System/Library/Frameworks/([^/]+\.framework)\z})
+    next unless match
+
+    file_ref.name ||= match[1]
+    file_ref.path = "System/Library/Frameworks/#{match[1]}"
+    file_ref.source_tree = "SDKROOT"
+  end
+end
+
 Dir.chdir(ROOT) do
   Dir.glob("Angela/**/*.{swift,mm}").sort.each do |path|
     add_source(project, app_target, path)
@@ -104,6 +115,8 @@ if xcframework_path.exist?
   file_ref = frameworks_group.new_file(xcframework_path.relative_path_from(ROOT).to_s)
   app_target.frameworks_build_phase.add_file_reference(file_ref)
 end
+
+normalize_sdk_framework_references(project)
 
 scheme = Xcodeproj::XCScheme.new
 scheme.add_build_target(app_target)
