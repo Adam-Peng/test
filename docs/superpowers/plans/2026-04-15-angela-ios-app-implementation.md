@@ -296,9 +296,17 @@ end
 def add_resource(project, target, path)
   return unless File.exist?(path)
 
-  relative = Pathname.new(path).relative_path_from(ROOT)
+  pathname = Pathname.new(path)
+  if pathname.directory?
+    Dir[pathname + "*"].sort.each do |child|
+      add_resource(project, target, child)
+    end
+    return
+  end
+
+  relative = pathname.relative_path_from(ROOT)
   group = group_for(project, relative)
-  ref = group.files.find { |file| file.path == relative.basename.to_s } || group.new_file(relative.to_s)
+  ref = group.files.find { |file| file.path == relative.to_s } || group.new_file(relative.to_s)
   target.resources_build_phase.add_file_reference(ref, true)
 end
 
@@ -488,7 +496,7 @@ struct CandidateRect: Equatable, Sendable {
     let source: String
 }
 
-struct FrameMetrics: Codable, Equatable, Sendable {
+struct FrameMetrics: Equatable, Sendable {
     let averageLuma: Double
     let highlightRatio: Double
     let shadowRatio: Double
@@ -622,6 +630,9 @@ final class GuidancePromptBuilderTests: XCTestCase {
 
         XCTAssertTrue(prompt.contains("mode: live"))
         XCTAssertTrue(prompt.contains("\"average_luma\""))
+        XCTAssertTrue(prompt.contains("\"orientation\":\"portrait\""))
+        XCTAssertTrue(prompt.contains("\"subject_candidates\""))
+        XCTAssertTrue(prompt.contains("\"crop_candidates\""))
         XCTAssertTrue(prompt.contains("0.45"))
         XCTAssertTrue(prompt.contains("neutral_clean"))
         XCTAssertTrue(prompt.contains("\"schema_version\": 1"))
@@ -1152,7 +1163,46 @@ NS_ASSUME_NONNULL_BEGIN
 NS_ASSUME_NONNULL_END
 ```
 
-The `.mm` must keep the MuseLens-proven llama.cpp/mtmd sequence: backend init once, model load, context init, `mtmd_init_from_file`, image bitmap load, `mtmd_default_marker()` before prompt, chat template application, chunk eval, greedy token generation, and state reset.
+Create the bridge by copying the MuseLens runtime and applying only this mechanical adaptation:
+
+```bash
+mkdir -p Angela/Inference/Runtime
+cp '/Users/bo/Code/muse lens/MuseLens/RuntimeSpike/MuseLlamaMtmdRuntime.h' Angela/Inference/Runtime/AngelaLlamaMtmdRuntime.h
+cp '/Users/bo/Code/muse lens/MuseLens/RuntimeSpike/MuseLlamaMtmdRuntime.mm' Angela/Inference/Runtime/AngelaLlamaMtmdRuntime.mm
+perl -0pi -e 's/MuseLlamaMtmdRuntime/AngelaLlamaMtmdRuntime/g; s/MuseRuntime/AngelaRuntime/g; s/\\[RuntimeSpike\\]/[AngelaRuntime]/g' Angela/Inference/Runtime/AngelaLlamaMtmdRuntime.h Angela/Inference/Runtime/AngelaLlamaMtmdRuntime.mm
+```
+
+Then inspect the adapted `.mm` and keep the MuseLens-proven llama.cpp/mtmd sequence unchanged:
+
+- backend init once with `llama_backend_init()`
+- model load with `llama_model_load_from_file`
+- context init with `llama_init_from_model`
+- projector load with `mtmd_init_from_file`
+- image load with `mtmd_helper_bitmap_init_from_file`
+- prompt image marker through `mtmd_default_marker()`
+- chat template application through `llama_chat_apply_template`
+- tokenization through `mtmd_tokenize`
+- prompt evaluation through `mtmd_helper_eval_chunks`
+- greedy token generation through `llama_sampler_sample`, `llama_sampler_accept`, and `llama_decode`
+- batch lifecycle through `llama_batch_init` and `llama_batch_free`
+
+The adapted `runImageInferenceAtPath:prompt:maxTokens:error:` must call both of these before each request is tokenized:
+
+```objc
+llama_memory_clear(llama_get_memory(_context), true);
+llama_sampler_reset(_sampler);
+```
+
+This per-call reset is required by `LiveGuidancePipeline` retry behavior. Do not remove it to optimize multi-turn context.
+
+Verify the adaptation:
+
+```bash
+rg -n 'MuseLlamaMtmdRuntime|RuntimeSpike' Angela/Inference/Runtime
+rg -n 'llama_memory_clear|llama_sampler_reset|mtmd_helper_eval_chunks|llama_batch_free' Angela/Inference/Runtime/AngelaLlamaMtmdRuntime.mm
+```
+
+Expected: the first command has no output; the second command finds all four required runtime calls.
 
 - [ ] **Step 5: Add bridging header**
 
@@ -1185,12 +1235,17 @@ actor VisionModelRunner {
         self.runtime = runtime
     }
 
-    func infer(imageURL: URL, prompt: String, maxTokens: Int) throws -> String {
+    func infer(imageURL: URL, prompt: String, maxTokens: Int) async throws -> String {
+        try Task.checkCancellation()
         if !loaded {
             try runtime.loadModel(atPath: artifacts.modelURL.path, mmprojPath: artifacts.mmprojURL.path)
             loaded = true
         }
-        return try runtime.runImageInference(atPath: imageURL.path, prompt: prompt, maxTokens: maxTokens)
+        // The ObjC++ llama.cpp call is blocking. The actor intentionally serializes it so only one
+        // runtime request can touch llama/mtmd state at a time; FrameAnalysisCoordinator prevents queue buildup.
+        let output = try runtime.runImageInference(atPath: imageURL.path, prompt: prompt, maxTokens: maxTokens)
+        try Task.checkCancellation()
+        return output
     }
 }
 
@@ -1625,7 +1680,8 @@ final class EditRenderer: @unchecked Sendable {
         filter.setValue(CGColorSpace(name: CGColorSpace.sRGB)!, forKey: "inputColorSpace")
         guard let lutImage = filter.outputImage else { throw RenderError.filterFailed("CIColorCubeWithColorSpace output") }
         guard let blend = CIFilter(name: "CIBlendWithAlphaMask") else { throw RenderError.filterFailed("CIBlendWithAlphaMask") }
-        let mask = CIImage(color: CIColor(red: recipe.lutStrength, green: recipe.lutStrength, blue: recipe.lutStrength, alpha: 1)).cropped(to: image.extent)
+        let strength = min(max(recipe.lutStrength, 0.0), 1.0)
+        let mask = CIImage(color: CIColor(red: 1, green: 1, blue: 1, alpha: strength)).cropped(to: image.extent)
         blend.setValue(lutImage, forKey: kCIInputImageKey)
         blend.setValue(original, forKey: kCIInputBackgroundImageKey)
         blend.setValue(mask, forKey: kCIInputMaskImageKey)
@@ -2228,6 +2284,7 @@ actor LiveGuidancePipeline {
     }
 
     func analyze(_ input: FrameAnalysisInput) async throws -> PhotoGuidanceResult? {
+        // Retry correctness depends on AngelaLlamaMtmdRuntime clearing llama memory and resetting the sampler at the start of every runImageInference call.
         if latestAcceptedFrameID == nil {
             latestAcceptedFrameID = input.frameID
         }
