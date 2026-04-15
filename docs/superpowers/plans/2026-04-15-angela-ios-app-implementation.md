@@ -29,11 +29,15 @@ Create these app files:
 - `Angela/Presentation/Camera/CameraViewModel.swift` - main-actor camera UI state.
 - `Angela/Presentation/Camera/CameraPreviewView.swift` - `AVCaptureVideoPreviewLayer` bridge.
 - `Angela/Presentation/Editor/EditorView.swift` - post-capture review/editor screen.
+- `Angela/Presentation/Editor/EditorViewModel.swift` - editor control state and recipe updates.
 - `Angela/Presentation/Components/GuidanceOverlayView.swift` - live guidance cards and crop overlay.
 - `Angela/Presentation/Components/PermissionStateView.swift` - permission/model unavailable states.
 - `Angela/Capture/CameraSessionController.swift` - AVFoundation session ownership.
 - `Angela/Capture/PhotoCaptureModels.swift` - captured photo and output state models.
 - `Angela/Perception/FrameAnalysisCoordinator.swift` - throttling and analysis orchestration.
+- `Angela/Perception/FrameImageExporter.swift` - temporary JPEG export from camera sample buffers.
+- `Angela/Perception/TemporaryImageStore.swift` - temp JPEG tracking and cleanup.
+- `Angela/Perception/LiveCameraAnalysisService.swift` - sample-buffer to guidance service wiring.
 - `Angela/Perception/FrameMetricsEstimator.swift` - luma, histogram, contrast, shadow/highlight metrics.
 - `Angela/Perception/FrameChangePolicy.swift` - cheap frame-change heuristic.
 - `Angela/Perception/VisionSubjectDetector.swift` - Vision subject/saliency candidate extraction.
@@ -41,6 +45,8 @@ Create these app files:
 - `Angela/Inference/Runtime/AngelaLlamaMtmdRuntime.mm` - llama.cpp/mtmd implementation adapted from MuseLens.
 - `Angela/Inference/ModelArtifactResolver.swift` - bundle model and mmproj resolution.
 - `Angela/Inference/VisionModelRunner.swift` - single actor around runtime load/inference.
+- `Angela/Inference/LiveGuidancePipeline.swift` - VLM prompt/infer/parse/retry/stale-result flow.
+- `Angela/Inference/PostCaptureAnalysisPipeline.swift` - post-capture guidance to edit recipe mapping.
 - `Angela/Inference/GuidancePromptBuilder.swift` - prompt text and schema injection.
 - `Angela/Inference/GuidanceParser.swift` - JSON extraction, decoding, validation, clamping.
 - `Angela/Inference/PhotographyGuidanceModels.swift` - `FrameAnalysisInput`, `PhotoGuidanceResult`, suggestion models.
@@ -57,8 +63,12 @@ Create these tests:
 - `AngelaTests/Inference/GuidancePromptBuilderTests.swift`
 - `AngelaTests/Inference/GuidanceParserTests.swift`
 - `AngelaTests/Inference/ModelArtifactResolverTests.swift`
+- `AngelaTests/Inference/LiveGuidancePipelineTests.swift`
+- `AngelaTests/Inference/PostCaptureAnalysisPipelineTests.swift`
+- `AngelaTests/Inference/ModelArtifactBundleLayoutTests.swift`
 - `AngelaTests/Enhancement/LUTRegistryTests.swift`
 - `AngelaTests/Enhancement/EditRendererTests.swift`
+- `AngelaTests/Presentation/EditorViewModelTests.swift`
 - `AngelaTests/Perception/FrameChangePolicyTests.swift`
 - `AngelaTests/Perception/FrameMetricsEstimatorTests.swift`
 - `AngelaTests/DataConfig/RuntimeConfigTests.swift`
@@ -331,6 +341,31 @@ enum GuidanceCategory: String, Codable, Sendable {
     case risk
 }
 
+enum CameraOrientation: String, Codable, Equatable, Sendable {
+    case portrait
+    case portraitUpsideDown
+    case landscapeLeft
+    case landscapeRight
+    case unknown
+}
+
+enum ThermalCondition: String, Codable, Equatable, Sendable {
+    case nominal
+    case fair
+    case serious
+    case critical
+
+    init(processInfoState: ProcessInfo.ThermalState) {
+        switch processInfoState {
+        case .nominal: self = .nominal
+        case .fair: self = .fair
+        case .serious: self = .serious
+        case .critical: self = .critical
+        @unknown default: self = .serious
+        }
+    }
+}
+
 struct CandidateRect: Codable, Equatable, Sendable {
     let rect: CGRect
     let source: String
@@ -348,13 +383,14 @@ struct FrameMetrics: Codable, Equatable, Sendable {
 struct FrameAnalysisInput: Equatable, Sendable {
     let frameID: UUID
     let timestamp: Date
+    let orientation: CameraOrientation
     let mode: AnalysisMode
     let imageFileURL: URL
     let imageSize: CGSize
     let subjectCandidates: [CandidateRect]
     let cropCandidates: [CandidateRect]
     let metrics: FrameMetrics
-    let thermalState: ProcessInfo.ThermalState
+    let thermalCondition: ThermalCondition
 }
 
 struct GuidanceSuggestion: Codable, Equatable, Sendable {
@@ -448,6 +484,7 @@ final class GuidancePromptBuilderTests: XCTestCase {
         let input = FrameAnalysisInput(
             frameID: UUID(uuidString: "00000000-0000-0000-0000-000000000001")!,
             timestamp: Date(timeIntervalSince1970: 0),
+            orientation: .portrait,
             mode: .live,
             imageFileURL: URL(fileURLWithPath: "/tmp/frame.jpg"),
             imageSize: CGSize(width: 512, height: 384),
@@ -461,13 +498,14 @@ final class GuidancePromptBuilderTests: XCTestCase {
                 rollDegrees: 2.0,
                 histogram16: Array(repeating: 0.0625, count: 16)
             ),
-            thermalState: .nominal
+            thermalCondition: .nominal
         )
 
         let prompt = GuidancePromptBuilder(registry: .v1).buildPrompt(for: input)
 
         XCTAssertTrue(prompt.contains("mode: live"))
-        XCTAssertTrue(prompt.contains("\"average_luma\":0.45"))
+        XCTAssertTrue(prompt.contains("\"average_luma\""))
+        XCTAssertTrue(prompt.contains("0.45"))
         XCTAssertTrue(prompt.contains("neutral_clean"))
         XCTAssertTrue(prompt.contains("\"schema_version\": 1"))
         XCTAssertTrue(prompt.contains("Return one strict JSON object only"))
@@ -527,7 +565,7 @@ struct GuidancePromptBuilder: Sendable {
 
     func buildPrompt(for input: FrameAnalysisInput) -> String {
         let metricsJSON = """
-        {"average_luma":\(input.metrics.averageLuma),"highlight_ratio":\(input.metrics.highlightRatio),"shadow_ratio":\(input.metrics.shadowRatio),"contrast_score":\(input.metrics.contrastScore),"roll_degrees":\(input.metrics.rollDegrees),"subject_candidates":\(rects(input.subjectCandidates)),"crop_candidates":\(rects(input.cropCandidates))}
+        {"average_luma":\(format(input.metrics.averageLuma)),"highlight_ratio":\(format(input.metrics.highlightRatio)),"shadow_ratio":\(format(input.metrics.shadowRatio)),"contrast_score":\(format(input.metrics.contrastScore)),"roll_degrees":\(format(input.metrics.rollDegrees)),"orientation":"\(input.orientation.rawValue)","thermal_condition":"\(input.thermalCondition.rawValue)","subject_candidates":\(rects(input.subjectCandidates)),"crop_candidates":\(rects(input.cropCandidates))}
         """
 
         return """
@@ -535,7 +573,7 @@ struct GuidancePromptBuilder: Sendable {
         Return one strict JSON object only. Do not include markdown, explanations, or text outside JSON.
 
         mode: \(input.mode.rawValue)
-        valid_lut_ids: \(registry.ids.map { "\"\($0)\"" }.joined(separator: ","))
+        valid_lut_ids: [\(registry.ids.map { "\"\($0)\"" }.joined(separator: ","))]
         metrics:
         \(metricsJSON)
 
@@ -559,9 +597,15 @@ struct GuidancePromptBuilder: Sendable {
     private func rects(_ candidates: [CandidateRect]) -> String {
         let values = candidates.map { candidate in
             let r = candidate.rect
-            return #"{"bbox":[\#(r.origin.x),\#(r.origin.y),\#(r.size.width),\#(r.size.height)],"source":"\#(candidate.source)"}"#
+            return #"{"bbox":[\#(format(r.origin.x)),\#(format(r.origin.y)),\#(format(r.size.width)),\#(format(r.size.height))],"source":"\#(candidate.source)"}"#
         }
         return "[\(values.joined(separator: ","))]"
+    }
+
+    private func format(_ value: Double) -> String {
+        String(format: "%.4f", locale: Locale(identifier: "en_US_POSIX"), value)
+            .replacingOccurrences(of: #"0+$"#, with: "", options: .regularExpression)
+            .replacingOccurrences(of: #"\.$"#, with: ".0", options: .regularExpression)
     }
 }
 ```
@@ -851,7 +895,9 @@ struct ModelArtifactResolver: Sendable {
         let mmprojName = "mmproj-F16"
         let subdirectory = "qwen3.5-0.8b"
         let modelURL = bundle.url(forResource: modelName, withExtension: "gguf", subdirectory: subdirectory)
+            ?? bundle.url(forResource: modelName, withExtension: "gguf")
         let mmprojURL = bundle.url(forResource: mmprojName, withExtension: "gguf", subdirectory: subdirectory)
+            ?? bundle.url(forResource: mmprojName, withExtension: "gguf")
         var missing: [String] = []
         if modelURL == nil { missing.append("\(modelName).gguf") }
         if mmprojURL == nil { missing.append("\(mmprojName).gguf") }
@@ -1326,6 +1372,27 @@ final class EditRendererTests: XCTestCase {
         XCTAssertEqual(output.extent.width, 50)
         XCTAssertEqual(output.extent.height, 40)
     }
+
+    func testCubeLoaderParsesCubeRowsIntoRGBAFloatData() throws {
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent("identity-2.cube")
+        try """
+        TITLE "identity"
+        LUT_3D_SIZE 2
+        0.0 0.0 0.0
+        0.0 0.0 1.0
+        0.0 1.0 0.0
+        0.0 1.0 1.0
+        1.0 0.0 0.0
+        1.0 0.0 1.0
+        1.0 1.0 0.0
+        1.0 1.0 1.0
+        """.write(to: url, atomically: true, encoding: .utf8)
+
+        let cube = try CubeLUTLoader().loadCube(at: url)
+
+        XCTAssertEqual(cube.dimension, 2)
+        XCTAssertEqual(cube.data.count, 8 * 4 * MemoryLayout<Float>.size)
+    }
 }
 ```
 
@@ -1368,21 +1435,27 @@ import Foundation
 final class EditRenderer: @unchecked Sendable {
     enum RenderError: Error {
         case filterFailed(String)
+        case missingLUTResource(String)
     }
 
     private let context = CIContext()
     private let registry: LUTRegistry
+    private let lutLoader: CubeLUTLoader
+    private let bundle: Bundle
 
-    init(registry: LUTRegistry) {
+    init(registry: LUTRegistry, lutLoader: CubeLUTLoader = CubeLUTLoader(), bundle: Bundle = .main) {
         self.registry = registry
+        self.lutLoader = lutLoader
+        self.bundle = bundle
     }
 
     func renderPreview(image: CIImage, recipe: EditRecipe) throws -> CIImage {
         var output = image
         output = try exposure(output, ev: recipe.exposureDelta)
+        output = try temperatureTint(output, temperatureDelta: recipe.temperatureDelta, tintDelta: recipe.tintDelta)
         output = try highlightShadow(output, highlights: recipe.highlightsDelta, shadows: recipe.shadowsDelta)
+        output = try lut(output, original: image, recipe: recipe)
         output = crop(output, normalized: recipe.cropRect)
-        _ = registry.resolve(recipe.lutID)
         return output
     }
 
@@ -1394,12 +1467,45 @@ final class EditRenderer: @unchecked Sendable {
         return output
     }
 
+    private func temperatureTint(_ image: CIImage, temperatureDelta: Double, tintDelta: Double) throws -> CIImage {
+        guard abs(temperatureDelta) > 0.0001 || abs(tintDelta) > 0.0001 else { return image }
+        guard let filter = CIFilter(name: "CITemperatureAndTint") else { throw RenderError.filterFailed("CITemperatureAndTint") }
+        let neutral = CIVector(x: 6500, y: 0)
+        let target = CIVector(x: 6500 + temperatureDelta * 1000, y: tintDelta * 100)
+        filter.setValue(image, forKey: kCIInputImageKey)
+        filter.setValue(neutral, forKey: "inputNeutral")
+        filter.setValue(target, forKey: "inputTargetNeutral")
+        guard let output = filter.outputImage else { throw RenderError.filterFailed("CITemperatureAndTint output") }
+        return output
+    }
+
     private func highlightShadow(_ image: CIImage, highlights: Double, shadows: Double) throws -> CIImage {
         guard let filter = CIFilter(name: "CIHighlightShadowAdjust") else { throw RenderError.filterFailed("CIHighlightShadowAdjust") }
         filter.setValue(image, forKey: kCIInputImageKey)
         filter.setValue(shadows, forKey: "inputShadowAmount")
         filter.setValue(highlights, forKey: "inputHighlightAmount")
         return filter.outputImage ?? image
+    }
+
+    private func lut(_ image: CIImage, original: CIImage, recipe: EditRecipe) throws -> CIImage {
+        guard recipe.lutStrength > 0 else { return image }
+        let profile = registry.resolve(recipe.lutID)
+        guard let url = bundle.url(forResource: profile.id, withExtension: "cube", subdirectory: "LUTs") else {
+            throw RenderError.missingLUTResource(profile.filename)
+        }
+        let cube = try lutLoader.loadCube(at: url)
+        guard let filter = CIFilter(name: "CIColorCubeWithColorSpace") else { throw RenderError.filterFailed("CIColorCubeWithColorSpace") }
+        filter.setValue(image, forKey: kCIInputImageKey)
+        filter.setValue(cube.dimension, forKey: "inputCubeDimension")
+        filter.setValue(cube.data, forKey: "inputCubeData")
+        filter.setValue(CGColorSpace(name: CGColorSpace.sRGB)!, forKey: "inputColorSpace")
+        guard let lutImage = filter.outputImage else { throw RenderError.filterFailed("CIColorCubeWithColorSpace output") }
+        guard let blend = CIFilter(name: "CIBlendWithAlphaMask") else { throw RenderError.filterFailed("CIBlendWithAlphaMask") }
+        let mask = CIImage(color: CIColor(red: recipe.lutStrength, green: recipe.lutStrength, blue: recipe.lutStrength, alpha: 1)).cropped(to: image.extent)
+        blend.setValue(lutImage, forKey: kCIInputImageKey)
+        blend.setValue(original, forKey: kCIInputBackgroundImageKey)
+        blend.setValue(mask, forKey: kCIInputMaskImageKey)
+        return blend.outputImage ?? lutImage
     }
 
     private func crop(_ image: CIImage, normalized: CGRect) -> CIImage {
@@ -1420,13 +1526,40 @@ Create `Angela/Enhancement/CubeLUTLoader.swift`:
 ```swift
 import Foundation
 
+struct CubeLUT: Equatable, Sendable {
+    let dimension: Int
+    let data: Data
+}
+
 struct CubeLUTLoader: Sendable {
-    enum LoaderError: Error {
-        case unsupported
+    enum LoaderError: Error, Equatable {
+        case missingSize
+        case invalidRow(String)
+        case wrongRowCount(expected: Int, actual: Int)
     }
 
-    func loadCubeData(at url: URL) throws -> Data {
-        try Data(contentsOf: url)
+    func loadCube(at url: URL) throws -> CubeLUT {
+        let text = try String(contentsOf: url, encoding: .utf8)
+        var dimension: Int?
+        var floats: [Float] = []
+        for rawLine in text.components(separatedBy: .newlines) {
+            let line = rawLine.trimmingCharacters(in: .whitespacesAndNewlines)
+            if line.isEmpty || line.hasPrefix("#") || line.hasPrefix("TITLE") { continue }
+            if line.hasPrefix("LUT_3D_SIZE") {
+                dimension = Int(line.components(separatedBy: .whitespaces).last ?? "")
+                continue
+            }
+            let parts = line.split(separator: " ").compactMap { Float($0) }
+            guard parts.count == 3 else { throw LoaderError.invalidRow(line) }
+            floats.append(contentsOf: [parts[0], parts[1], parts[2], 1.0])
+        }
+        guard let dimension else { throw LoaderError.missingSize }
+        let expectedRows = dimension * dimension * dimension
+        guard floats.count == expectedRows * 4 else {
+            throw LoaderError.wrongRowCount(expected: expectedRows, actual: floats.count / 4)
+        }
+        let data = floats.withUnsafeBufferPointer { Data(buffer: $0) }
+        return CubeLUT(dimension: dimension, data: data)
     }
 }
 ```
@@ -1450,7 +1583,7 @@ git commit -m "Add Core Image edit pipeline"
 
 ---
 
-### Task 9: Camera Session Controller
+### Task 9: Camera Session Controller, Photo Capture, And Camera Switch
 
 **Files:**
 - Create: `Angela/Capture/CameraSessionController.swift`
@@ -1470,6 +1603,13 @@ final class CameraSessionControllerCompileTests: XCTestCase {
     func testControllerInitialStateIsIdle() {
         let controller = CameraSessionController()
         XCTAssertEqual(controller.accessState, .notDetermined)
+        XCTAssertEqual(controller.currentPosition, .back)
+    }
+
+    func testSwitchCameraTogglesRequestedPosition() {
+        let controller = CameraSessionController()
+        controller.switchCamera()
+        XCTAssertEqual(controller.currentPosition, .front)
     }
 }
 ```
@@ -1502,29 +1642,67 @@ enum CameraAccessState: Equatable, Sendable {
 
 final class CameraSessionController: NSObject, @unchecked Sendable {
     private let sessionQueue = DispatchQueue(label: "Angela.CameraSession")
+    private let stateLock = NSLock()
     private let session = AVCaptureSession()
     private let photoOutput = AVCapturePhotoOutput()
+    private let videoOutput = AVCaptureVideoDataOutput()
+    private var inFlightPhotoDelegate: PhotoCaptureDelegate?
+    private var _accessState: CameraAccessState = .notDetermined
+    private var _currentPosition: AVCaptureDevice.Position = .back
 
-    private(set) var accessState: CameraAccessState = .notDetermined
+    var onAccessStateChange: (@MainActor @Sendable (CameraAccessState) -> Void)?
+    var onVideoFrame: (@Sendable (CMSampleBuffer) -> Void)?
 
     var previewSession: AVCaptureSession { session }
+    var accessState: CameraAccessState { stateLock.withLock { _accessState } }
+    var currentPosition: AVCaptureDevice.Position { stateLock.withLock { _currentPosition } }
 
     func requestAccessAndStart() {
         switch AVCaptureDevice.authorizationStatus(for: .video) {
         case .authorized:
-            accessState = .authorized
+            setAccessState(.authorized)
             configureAndStart()
         case .notDetermined:
             AVCaptureDevice.requestAccess(for: .video) { [weak self] granted in
-                self?.accessState = granted ? .authorized : .denied
+                self?.setAccessState(granted ? .authorized : .denied)
                 if granted { self?.configureAndStart() }
             }
         case .denied:
-            accessState = .denied
+            setAccessState(.denied)
         case .restricted:
-            accessState = .restricted
+            setAccessState(.restricted)
         @unknown default:
-            accessState = .unavailable
+            setAccessState(.unavailable)
+        }
+    }
+
+    func switchCamera() {
+        stateLock.withLock {
+            _currentPosition = _currentPosition == .back ? .front : .back
+        }
+        sessionQueue.async {
+            self.session.beginConfiguration()
+            defer { self.session.commitConfiguration() }
+            self.reconfigureInput(position: self.currentPosition)
+        }
+    }
+
+    func capturePhoto(completion: @escaping @Sendable (Result<CapturedPhoto, Error>) -> Void) {
+        sessionQueue.async {
+            let settings: AVCapturePhotoSettings
+            if self.photoOutput.availablePhotoCodecTypes.contains(.hevc) {
+                settings = AVCapturePhotoSettings(format: [AVVideoCodecKey: AVVideoCodecType.hevc])
+            } else {
+                settings = AVCapturePhotoSettings()
+            }
+            let delegate = PhotoCaptureDelegate { [weak self] result in
+                self?.sessionQueue.async {
+                    self?.inFlightPhotoDelegate = nil
+                }
+                completion(result)
+            }
+            self.inFlightPhotoDelegate = delegate
+            self.photoOutput.capturePhoto(with: settings, delegate: delegate)
         }
     }
 
@@ -1534,16 +1712,73 @@ final class CameraSessionController: NSObject, @unchecked Sendable {
             self.session.sessionPreset = .photo
             defer { self.session.commitConfiguration() }
 
-            guard self.session.inputs.isEmpty,
-                  let device = AVCaptureDevice.default(.builtInWideAngleCamera, for: .video, position: .back),
-                  let input = try? AVCaptureDeviceInput(device: device),
-                  self.session.canAddInput(input) else { return }
-            self.session.addInput(input)
+            self.reconfigureInput(position: self.currentPosition)
             if self.session.canAddOutput(self.photoOutput) {
                 self.session.addOutput(self.photoOutput)
             }
+            if self.session.canAddOutput(self.videoOutput) {
+                self.videoOutput.alwaysDiscardsLateVideoFrames = true
+                self.videoOutput.setSampleBufferDelegate(self, queue: self.sessionQueue)
+                self.session.addOutput(self.videoOutput)
+            }
             self.session.startRunning()
         }
+    }
+
+    private func reconfigureInput(position: AVCaptureDevice.Position) {
+        session.inputs.compactMap { $0 as? AVCaptureDeviceInput }.forEach { session.removeInput($0) }
+        guard let device = AVCaptureDevice.default(.builtInWideAngleCamera, for: .video, position: position)
+            ?? AVCaptureDevice.default(.builtInWideAngleCamera, for: .video, position: .back),
+            let input = try? AVCaptureDeviceInput(device: device),
+            session.canAddInput(input) else { return }
+        session.addInput(input)
+    }
+
+    private func setAccessState(_ state: CameraAccessState) {
+        stateLock.withLock { _accessState = state }
+        Task { @MainActor in
+            onAccessStateChange?(state)
+        }
+    }
+}
+
+extension CameraSessionController: AVCaptureVideoDataOutputSampleBufferDelegate {
+    func captureOutput(_ output: AVCaptureOutput, didOutput sampleBuffer: CMSampleBuffer, from connection: AVCaptureConnection) {
+        onVideoFrame?(sampleBuffer)
+    }
+}
+
+private final class PhotoCaptureDelegate: NSObject, AVCapturePhotoCaptureDelegate {
+    private let completion: @Sendable (Result<CapturedPhoto, Error>) -> Void
+
+    init(completion: @escaping @Sendable (Result<CapturedPhoto, Error>) -> Void) {
+        self.completion = completion
+    }
+
+    func photoOutput(_ output: AVCapturePhotoOutput, didFinishProcessingPhoto photo: AVCapturePhoto, error: Error?) {
+        if let error {
+            completion(.failure(error))
+            return
+        }
+        guard let data = photo.fileDataRepresentation() else {
+            completion(.failure(NSError(domain: "Angela.PhotoCapture", code: -1)))
+            return
+        }
+        do {
+            let url = FileManager.default.temporaryDirectory.appendingPathComponent("\(UUID().uuidString).jpg")
+            try data.write(to: url, options: .atomic)
+            completion(.success(CapturedPhoto(fileURL: url, createdAt: Date())))
+        } catch {
+            completion(.failure(error))
+        }
+    }
+}
+
+private extension NSLock {
+    func withLock<T>(_ body: () -> T) -> T {
+        lock()
+        defer { unlock() }
+        return body()
     }
 }
 ```
@@ -1613,7 +1848,6 @@ git commit -m "Add AVFoundation camera session controller"
 **Files:**
 - Create: `Angela/Perception/FrameAnalysisCoordinator.swift`
 - Create: `Angela/Perception/VisionSubjectDetector.swift`
-- Modify: `Angela/Capture/CameraSessionController.swift`
 - Create: `AngelaTests/Perception/FrameAnalysisCoordinatorTests.swift`
 
 - [ ] **Step 1: Write coordinator throttling test**
@@ -1726,15 +1960,19 @@ xcodebuild test -project Angela.xcodeproj -scheme Angela -destination 'platform=
 
 Expected: pass.
 
-- [ ] **Step 5: Extend `CameraSessionController` to publish sample buffers**
+- [ ] **Step 5: Verify video-frame publishing contract from Task 9**
 
-Modify `CameraSessionController` to add `AVCaptureVideoDataOutput`, set `alwaysDiscardsLateVideoFrames = true`, and expose:
+Open `Angela/Capture/CameraSessionController.swift` and confirm it contains this delegate method from Task 9:
 
 ```swift
-var onVideoFrame: (@Sendable (CMSampleBuffer) -> Void)?
+extension CameraSessionController: AVCaptureVideoDataOutputSampleBufferDelegate {
+    func captureOutput(_ output: AVCaptureOutput, didOutput sampleBuffer: CMSampleBuffer, from connection: AVCaptureConnection) {
+        onVideoFrame?(sampleBuffer)
+    }
+}
 ```
 
-In `captureOutput(_:didOutput:from:)`, call `onVideoFrame?(sampleBuffer)` without retaining the sample buffer beyond the callback.
+If the method is missing, add exactly that extension before running Step 6.
 
 - [ ] **Step 6: Run full unit tests**
 
@@ -1749,8 +1987,334 @@ Expected: all unit tests pass.
 - [ ] **Step 7: Commit**
 
 ```bash
-git add Angela/Perception/FrameAnalysisCoordinator.swift Angela/Perception/VisionSubjectDetector.swift Angela/Capture/CameraSessionController.swift AngelaTests/Perception/FrameAnalysisCoordinatorTests.swift
+git add Angela/Perception/FrameAnalysisCoordinator.swift Angela/Perception/VisionSubjectDetector.swift AngelaTests/Perception/FrameAnalysisCoordinatorTests.swift
 git commit -m "Add live frame analysis coordinator"
+```
+
+---
+
+### Task 10.5: End-To-End Live Guidance Wiring
+
+**Files:**
+- Create: `Angela/Perception/FrameImageExporter.swift`
+- Create: `Angela/Perception/TemporaryImageStore.swift`
+- Create: `Angela/Perception/LiveCameraAnalysisService.swift`
+- Create: `Angela/Inference/LiveGuidancePipeline.swift`
+- Create: `AngelaTests/Inference/LiveGuidancePipelineTests.swift`
+
+- [ ] **Step 1: Write failing retry and stale-result tests**
+
+Create `AngelaTests/Inference/LiveGuidancePipelineTests.swift`:
+
+```swift
+import XCTest
+@testable import Angela
+
+final class LiveGuidancePipelineTests: XCTestCase {
+    func testMalformedFirstResponseRetriesWithLiveRetryBudget() async throws {
+        let input = Self.input(id: UUID(uuidString: "00000000-0000-0000-0000-000000000010")!)
+        var tokenBudgets: [Int] = []
+        let pipeline = LiveGuidancePipeline(
+            config: .v1,
+            promptBuilder: GuidancePromptBuilder(registry: .v1),
+            parser: GuidanceParser(registry: .v1),
+            infer: { _, _, maxTokens in
+                tokenBudgets.append(maxTokens)
+                if tokenBudgets.count == 1 { return "not json" }
+                return Self.validJSON
+            }
+        )
+
+        let result = try await pipeline.analyze(input)
+
+        XCTAssertEqual(result?.sceneType, "portrait")
+        XCTAssertEqual(tokenBudgets, [192, 96])
+    }
+
+    func testStaleResultIsDiscardedWhenNewerFrameWasAccepted() async throws {
+        let first = Self.input(id: UUID(uuidString: "00000000-0000-0000-0000-000000000011")!)
+        let second = Self.input(id: UUID(uuidString: "00000000-0000-0000-0000-000000000012")!)
+        let pipeline = LiveGuidancePipeline(
+            config: .v1,
+            promptBuilder: GuidancePromptBuilder(registry: .v1),
+            parser: GuidanceParser(registry: .v1),
+            infer: { _, _, _ in Self.validJSON }
+        )
+
+        await pipeline.markAcceptedFrame(second.frameID)
+        let stale = try await pipeline.analyze(first)
+
+        XCTAssertNil(stale)
+    }
+
+    private static func input(id: UUID) -> FrameAnalysisInput {
+        FrameAnalysisInput(
+            frameID: id,
+            timestamp: Date(timeIntervalSince1970: 0),
+            orientation: .portrait,
+            mode: .live,
+            imageFileURL: URL(fileURLWithPath: "/tmp/frame.jpg"),
+            imageSize: CGSize(width: 512, height: 384),
+            subjectCandidates: [],
+            cropCandidates: [],
+            metrics: FrameMetrics(averageLuma: 0.5, highlightRatio: 0.1, shadowRatio: 0.1, contrastScore: 0.2, rollDegrees: 0, histogram16: Array(repeating: 0.0625, count: 16)),
+            thermalCondition: .nominal
+        )
+    }
+
+    private static let validJSON = """
+    {"schema_version":1,"scene_type":"portrait","subject_bbox":[0,0,1,1],"exposure_ev_suggestion":0,"wb_shift":"neutral","crop_rect":[0,0,1,1],"lut_id":"neutral_clean","suggestions":[{"category":"composition","title":"Hold framing","reason":"Subject is centered","confidence":0.8}],"confidence":0.8}
+    """
+}
+```
+
+- [ ] **Step 2: Run tests to verify they fail**
+
+Run:
+
+```bash
+xcodebuild test -project Angela.xcodeproj -scheme Angela -destination 'platform=iOS Simulator,name=iPhone 17' -only-testing:AngelaTests/LiveGuidancePipelineTests
+```
+
+Expected: fail because `LiveGuidancePipeline` is not defined.
+
+- [ ] **Step 3: Implement live pipeline with retry and stale discard**
+
+Create `Angela/Inference/LiveGuidancePipeline.swift`:
+
+```swift
+import Foundation
+
+actor LiveGuidancePipeline {
+    typealias InferenceCall = @Sendable (URL, String, Int) async throws -> String
+
+    private let config: RuntimeConfig
+    private let promptBuilder: GuidancePromptBuilder
+    private let parser: GuidanceParser
+    private let infer: InferenceCall
+    private let temporaryImageStore: TemporaryImageStore?
+    private var latestAcceptedFrameID: UUID?
+
+    init(config: RuntimeConfig, promptBuilder: GuidancePromptBuilder, parser: GuidanceParser, temporaryImageStore: TemporaryImageStore? = nil, infer: @escaping InferenceCall) {
+        self.config = config
+        self.promptBuilder = promptBuilder
+        self.parser = parser
+        self.temporaryImageStore = temporaryImageStore
+        self.infer = infer
+    }
+
+    func markAcceptedFrame(_ frameID: UUID) {
+        latestAcceptedFrameID = frameID
+    }
+
+    func analyze(_ input: FrameAnalysisInput) async throws -> PhotoGuidanceResult? {
+        if latestAcceptedFrameID == nil {
+            latestAcceptedFrameID = input.frameID
+        }
+        guard latestAcceptedFrameID == input.frameID else {
+            await cleanup(input)
+            return nil
+        }
+        let prompt = promptBuilder.buildPrompt(for: input)
+        let firstBudget = input.mode == .live ? config.liveMaxTokens : config.postCaptureMaxTokens
+        let retryBudget = input.mode == .live ? config.liveRetryMaxTokens : config.postCaptureRetryMaxTokens
+        do {
+            let raw = try await infer(input.imageFileURL, prompt, firstBudget)
+            guard latestAcceptedFrameID == input.frameID else {
+                await cleanup(input)
+                return nil
+            }
+            let parsed = try parser.parse(raw)
+            await cleanup(input)
+            return parsed
+        } catch {
+            guard input.mode != .live || input.thermalCondition != .serious else {
+                await cleanup(input)
+                return nil
+            }
+            let retryPrompt = prompt + "\nPrevious response was invalid. Return only the JSON object."
+            let raw = try await infer(input.imageFileURL, retryPrompt, retryBudget)
+            guard latestAcceptedFrameID == input.frameID else {
+                await cleanup(input)
+                return nil
+            }
+            let parsed = try parser.parse(raw)
+            await cleanup(input)
+            return parsed
+        }
+    }
+
+    private func cleanup(_ input: FrameAnalysisInput) async {
+        await temporaryImageStore?.remove(input.imageFileURL)
+    }
+}
+```
+
+- [ ] **Step 4: Implement temporary JPEG export and cleanup helpers**
+
+Create `Angela/Perception/TemporaryImageStore.swift`:
+
+```swift
+import Foundation
+
+actor TemporaryImageStore {
+    private var urls: Set<URL> = []
+
+    func track(_ url: URL) {
+        urls.insert(url)
+    }
+
+    func remove(_ url: URL) {
+        try? FileManager.default.removeItem(at: url)
+        urls.remove(url)
+    }
+
+    func cleanupAll() {
+        for url in urls {
+            try? FileManager.default.removeItem(at: url)
+        }
+        urls.removeAll()
+    }
+}
+```
+
+Create `Angela/Perception/FrameImageExporter.swift`:
+
+```swift
+@preconcurrency import AVFoundation
+import CoreImage
+import Foundation
+
+struct ExportedFrameImage: Equatable, Sendable {
+    let url: URL
+    let size: CGSize
+}
+
+final class FrameImageExporter: @unchecked Sendable {
+    enum ExportError: Error {
+        case missingPixelBuffer
+        case jpegEncodingFailed
+    }
+
+    private let context = CIContext()
+
+    func export(sampleBuffer: CMSampleBuffer, longEdge: Int) throws -> ExportedFrameImage {
+        guard let pixelBuffer = CMSampleBufferGetImageBuffer(sampleBuffer) else {
+            throw ExportError.missingPixelBuffer
+        }
+        let input = CIImage(cvPixelBuffer: pixelBuffer)
+        let extent = input.extent
+        let scale = CGFloat(longEdge) / max(extent.width, extent.height)
+        let output = input.transformed(by: CGAffineTransform(scaleX: scale, y: scale))
+        guard let data = context.jpegRepresentation(of: output, colorSpace: CGColorSpace(name: CGColorSpace.sRGB)!, options: [:]) else {
+            throw ExportError.jpegEncodingFailed
+        }
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent("\(UUID().uuidString).jpg")
+        try data.write(to: url, options: .atomic)
+        return ExportedFrameImage(url: url, size: output.extent.size)
+    }
+}
+```
+
+- [ ] **Step 5: Implement live camera analysis service**
+
+Create `Angela/Perception/LiveCameraAnalysisService.swift`:
+
+```swift
+@preconcurrency import AVFoundation
+import CoreImage
+import Foundation
+
+final class LiveCameraAnalysisService: @unchecked Sendable {
+    private let queue = DispatchQueue(label: "Angela.LiveCameraAnalysis", qos: .userInitiated)
+    private let config: RuntimeConfig
+    private let exporter: FrameImageExporter
+    private let metricsEstimator: FrameMetricsEstimator
+    private let coordinator: FrameAnalysisCoordinator
+    private let pipeline: LiveGuidancePipeline
+    private let temporaryImageStore: TemporaryImageStore
+    private let ciContext = CIContext()
+
+    var onGuidance: (@MainActor @Sendable (PhotoGuidanceResult) -> Void)?
+
+    init(
+        config: RuntimeConfig,
+        exporter: FrameImageExporter,
+        metricsEstimator: FrameMetricsEstimator,
+        coordinator: FrameAnalysisCoordinator,
+        pipeline: LiveGuidancePipeline,
+        temporaryImageStore: TemporaryImageStore
+    ) {
+        self.config = config
+        self.exporter = exporter
+        self.metricsEstimator = metricsEstimator
+        self.coordinator = coordinator
+        self.pipeline = pipeline
+        self.temporaryImageStore = temporaryImageStore
+    }
+
+    func handle(sampleBuffer: CMSampleBuffer, orientation: CameraOrientation) {
+        queue.async {
+            guard let pixelBuffer = CMSampleBufferGetImageBuffer(sampleBuffer) else { return }
+            let ciImage = CIImage(cvPixelBuffer: pixelBuffer)
+            guard let cgImage = self.ciContext.createCGImage(ciImage, from: ciImage.extent) else { return }
+            do {
+                let metrics = try self.metricsEstimator.estimate(cgImage: cgImage, rollDegrees: 0)
+                let snapshot = FrameChangeSnapshot(timestamp: Date(), averageLuma: metrics.averageLuma, histogram16: metrics.histogram16, rollDegrees: metrics.rollDegrees)
+                let exported = try self.exporter.export(sampleBuffer: sampleBuffer, longEdge: self.config.liveImageLongEdge)
+                Task {
+                    await self.temporaryImageStore.track(exported.url)
+                    let accepted = await self.coordinator.shouldAccept(
+                        snapshot: snapshot,
+                        thermalState: ProcessInfo.processInfo.thermalState,
+                        lowPowerMode: ProcessInfo.processInfo.isLowPowerModeEnabled
+                    )
+                    guard accepted else {
+                        await self.temporaryImageStore.remove(exported.url)
+                        return
+                    }
+                    let input = FrameAnalysisInput(
+                        frameID: UUID(),
+                        timestamp: Date(),
+                        orientation: orientation,
+                        mode: .live,
+                        imageFileURL: exported.url,
+                        imageSize: exported.size,
+                        subjectCandidates: [],
+                        cropCandidates: [CandidateRect(rect: CGRect(x: 0, y: 0, width: 1, height: 1), source: "center")],
+                        metrics: metrics,
+                        thermalCondition: ThermalCondition(processInfoState: ProcessInfo.processInfo.thermalState)
+                    )
+                    await self.pipeline.markAcceptedFrame(input.frameID)
+                    if let guidance = try? await self.pipeline.analyze(input) {
+                        await MainActor.run {
+                            self.onGuidance?(guidance)
+                        }
+                    }
+                }
+            } catch {
+                return
+            }
+        }
+    }
+}
+```
+
+- [ ] **Step 6: Run pipeline tests**
+
+Run:
+
+```bash
+xcodebuild test -project Angela.xcodeproj -scheme Angela -destination 'platform=iOS Simulator,name=iPhone 17' -only-testing:AngelaTests/LiveGuidancePipelineTests
+```
+
+Expected: pass.
+
+- [ ] **Step 7: Commit**
+
+```bash
+git add Angela/Perception/FrameImageExporter.swift Angela/Perception/TemporaryImageStore.swift Angela/Perception/LiveCameraAnalysisService.swift Angela/Inference/LiveGuidancePipeline.swift AngelaTests/Inference/LiveGuidancePipelineTests.swift
+git commit -m "Wire live guidance retry and temporary image lifecycle"
 ```
 
 ---
@@ -1780,6 +2344,7 @@ final class CameraViewModelTests: XCTestCase {
         let viewModel = CameraViewModel()
         XCTAssertEqual(viewModel.modelStatus, .checking)
         XCTAssertTrue(viewModel.visibleSuggestions.isEmpty)
+        XCTAssertEqual(viewModel.cameraPosition, .back)
     }
 }
 ```
@@ -1800,6 +2365,7 @@ Create `Angela/Presentation/Camera/CameraViewModel.swift`:
 
 ```swift
 import Foundation
+@preconcurrency import AVFoundation
 
 enum ModelStatus: Equatable, Sendable {
     case checking
@@ -1810,8 +2376,47 @@ enum ModelStatus: Equatable, Sendable {
 @MainActor
 final class CameraViewModel: ObservableObject {
     @Published private(set) var modelStatus: ModelStatus = .checking
+    @Published private(set) var accessState: CameraAccessState = .notDetermined
+    @Published private(set) var cameraPosition: AVCaptureDevice.Position = .back
+    @Published private(set) var capturedPhoto: CapturedPhoto?
     @Published private(set) var visibleSuggestions: [GuidanceSuggestion] = []
     @Published private(set) var lastGuidance: PhotoGuidanceResult?
+
+    private let environment: AppEnvironment
+    private let cameraController: CameraSessionController
+    private var analysisService: LiveCameraAnalysisService?
+
+    init(environment: AppEnvironment = .production, cameraController: CameraSessionController = CameraSessionController()) {
+        self.environment = environment
+        self.cameraController = cameraController
+        self.cameraController.onAccessStateChange = { [weak self] state in
+            self?.accessState = state
+        }
+    }
+
+    var previewSession: AVCaptureSession {
+        cameraController.previewSession
+    }
+
+    func startCamera() {
+        resolveModelAndAnalysisIfNeeded()
+        cameraController.requestAccessAndStart()
+    }
+
+    func switchCamera() {
+        cameraController.switchCamera()
+        cameraPosition = cameraController.currentPosition
+    }
+
+    func capturePhoto() {
+        cameraController.capturePhoto { [weak self] result in
+            Task { @MainActor in
+                if case let .success(photo) = result {
+                    self?.capturedPhoto = photo
+                }
+            }
+        }
+    }
 
     func applyModelResolution(_ result: Result<ModelArtifacts, Error>) {
         switch result {
@@ -1825,6 +2430,45 @@ final class CameraViewModel: ObservableObject {
     func publishGuidance(_ guidance: PhotoGuidanceResult) {
         lastGuidance = guidance
         visibleSuggestions = Array(guidance.suggestions.sorted { $0.confidence > $1.confidence }.prefix(3))
+    }
+
+    private static func makeAnalysisService(environment: AppEnvironment) -> LiveCameraAnalysisService? {
+        guard let artifacts = try? environment.modelArtifactResolver.resolve() else { return nil }
+        let runner = VisionModelRunner(artifacts: artifacts)
+        let temporaryImageStore = TemporaryImageStore()
+        let pipeline = LiveGuidancePipeline(
+            config: environment.runtimeConfig,
+            promptBuilder: GuidancePromptBuilder(registry: environment.lutRegistry),
+            parser: GuidanceParser(registry: environment.lutRegistry),
+            temporaryImageStore: temporaryImageStore,
+            infer: { imageURL, prompt, maxTokens in
+                try await runner.infer(imageURL: imageURL, prompt: prompt, maxTokens: maxTokens)
+            }
+        )
+        return LiveCameraAnalysisService(
+            config: environment.runtimeConfig,
+            exporter: FrameImageExporter(),
+            metricsEstimator: FrameMetricsEstimator(),
+            coordinator: FrameAnalysisCoordinator(config: environment.runtimeConfig),
+            pipeline: pipeline,
+            temporaryImageStore: temporaryImageStore
+        )
+    }
+
+    private func resolveModelAndAnalysisIfNeeded() {
+        guard analysisService == nil else { return }
+        guard let service = Self.makeAnalysisService(environment: environment) else {
+            modelStatus = .unavailable("Model artifacts are unavailable.")
+            return
+        }
+        analysisService = service
+        cameraController.onVideoFrame = { [weak service] sampleBuffer in
+            service?.handle(sampleBuffer: sampleBuffer, orientation: .portrait)
+        }
+        service.onGuidance = { [weak self] guidance in
+            self?.publishGuidance(guidance)
+        }
+        modelStatus = .available
     }
 }
 ```
@@ -1841,9 +2485,31 @@ struct CameraView: View {
 
     var body: some View {
         ZStack {
-            Color.black.ignoresSafeArea()
+            CameraPreviewView(session: viewModel.previewSession)
+                .ignoresSafeArea()
             GuidanceOverlayView(suggestions: viewModel.visibleSuggestions, guidance: viewModel.lastGuidance)
+            VStack {
+                HStack {
+                    Spacer()
+                    Button(action: viewModel.switchCamera) {
+                        Image(systemName: "arrow.triangle.2.circlepath.camera")
+                            .font(.title2)
+                            .padding(12)
+                    }
+                    .accessibilityLabel("Switch camera")
+                }
+                .padding()
+                Spacer()
+                Button(action: viewModel.capturePhoto) {
+                    Circle()
+                        .strokeBorder(.white, lineWidth: 4)
+                        .frame(width: 72, height: 72)
+                }
+                .accessibilityLabel("Capture photo")
+                .padding(.bottom, 28)
+            }
         }
+        .onAppear { viewModel.startCamera() }
     }
 }
 ```
@@ -1861,7 +2527,7 @@ struct GuidanceOverlayView: View {
         VStack {
             Spacer()
             VStack(alignment: .leading, spacing: 8) {
-                ForEach(Array(suggestions.enumerated()), id: \.offset) { _, suggestion in
+                ForEach(suggestions, id: \.stableID) { suggestion in
                     VStack(alignment: .leading, spacing: 2) {
                         Text(suggestion.title).font(.headline)
                         Text(suggestion.reason).font(.caption)
@@ -1873,6 +2539,12 @@ struct GuidanceOverlayView: View {
             }
             .padding()
         }
+    }
+}
+
+private extension GuidanceSuggestion {
+    var stableID: String {
+        "\(category.rawValue)-\(title)-\(reason)"
     }
 }
 ```
@@ -1903,14 +2575,26 @@ import SwiftUI
 
 struct EditorView: View {
     let recipe: EditRecipe
+    let onSave: () -> Void
 
     var body: some View {
-        VStack {
+        VStack(spacing: 16) {
             Text("Review")
                 .font(.headline)
-            Text(recipe.lutID)
-                .font(.caption)
+            HStack {
+                Text("LUT")
+                Spacer()
+                Text(recipe.lutID)
+            }
+            Slider(value: .constant(recipe.exposureDelta), in: -1...1) {
+                Text("Exposure")
+            }
+            Slider(value: .constant(recipe.temperatureDelta), in: -1...1) {
+                Text("Temperature")
+            }
+            Button("Save Edited Photo", action: onSave)
         }
+        .padding()
     }
 }
 ```
@@ -1935,8 +2619,13 @@ import Foundation
 struct AppEnvironment {
     let runtimeConfig: RuntimeConfig
     let lutRegistry: LUTRegistry
+    let modelArtifactResolver: ModelArtifactResolver
 
-    static let production = AppEnvironment(runtimeConfig: .v1, lutRegistry: .v1)
+    static let production = AppEnvironment(
+        runtimeConfig: .v1,
+        lutRegistry: .v1,
+        modelArtifactResolver: ModelArtifactResolver()
+    )
 }
 ```
 
@@ -1959,6 +2648,245 @@ git commit -m "Add camera guidance UI shell"
 
 ---
 
+### Task 11.5: Post-Capture Analysis And Editor Controls
+
+**Files:**
+- Create: `Angela/Inference/PostCaptureAnalysisPipeline.swift`
+- Create: `Angela/Presentation/Editor/EditorViewModel.swift`
+- Modify: `Angela/Presentation/Editor/EditorView.swift`
+- Create: `AngelaTests/Inference/PostCaptureAnalysisPipelineTests.swift`
+- Create: `AngelaTests/Presentation/EditorViewModelTests.swift`
+
+- [ ] **Step 1: Write failing post-capture recipe test**
+
+Create `AngelaTests/Inference/PostCaptureAnalysisPipelineTests.swift`:
+
+```swift
+import CoreGraphics
+import XCTest
+@testable import Angela
+
+final class PostCaptureAnalysisPipelineTests: XCTestCase {
+    func testMapsGuidanceToEditRecipe() {
+        let guidance = PhotoGuidanceResult(
+            schemaVersion: 1,
+            sceneType: "landscape",
+            subjectBBox: CGRect(x: 0, y: 0, width: 1, height: 1),
+            exposureEVSuggestion: 0.4,
+            whiteBalanceShift: .warmer,
+            cropRect: CGRect(x: 0.1, y: 0.1, width: 0.8, height: 0.8),
+            lutID: "landscape_vivid",
+            suggestions: [],
+            confidence: 0.8
+        )
+
+        let recipe = PostCaptureAnalysisPipeline.makeRecipe(from: guidance)
+
+        XCTAssertEqual(recipe.lutID, "landscape_vivid")
+        XCTAssertEqual(recipe.exposureDelta, 0.4)
+        XCTAssertEqual(recipe.temperatureDelta, 0.35)
+        XCTAssertEqual(recipe.cropRect.width, 0.8)
+    }
+
+    func testMakesPostCaptureFrameInput() {
+        let photo = CapturedPhoto(fileURL: URL(fileURLWithPath: "/tmp/capture.jpg"), createdAt: Date(timeIntervalSince1970: 10))
+        let metrics = FrameMetrics(averageLuma: 0.4, highlightRatio: 0.1, shadowRatio: 0.2, contrastScore: 0.3, rollDegrees: 0, histogram16: Array(repeating: 0.0625, count: 16))
+
+        let input = PostCaptureAnalysisPipeline.makeInput(photo: photo, imageSize: CGSize(width: 1024, height: 768), metrics: metrics)
+
+        XCTAssertEqual(input.mode, .postCapture)
+        XCTAssertEqual(input.imageFileURL, photo.fileURL)
+        XCTAssertEqual(input.imageSize.width, 1024)
+    }
+}
+```
+
+- [ ] **Step 2: Run test to verify it fails**
+
+Run:
+
+```bash
+xcodebuild test -project Angela.xcodeproj -scheme Angela -destination 'platform=iOS Simulator,name=iPhone 17' -only-testing:AngelaTests/PostCaptureAnalysisPipelineTests
+```
+
+Expected: fail because `PostCaptureAnalysisPipeline` is not defined.
+
+- [ ] **Step 3: Implement recipe mapping**
+
+Create `Angela/Inference/PostCaptureAnalysisPipeline.swift`:
+
+```swift
+import CoreGraphics
+import Foundation
+
+struct PostCaptureAnalysisPipeline: Sendable {
+    static func makeInput(photo: CapturedPhoto, imageSize: CGSize, metrics: FrameMetrics) -> FrameAnalysisInput {
+        FrameAnalysisInput(
+            frameID: UUID(),
+            timestamp: photo.createdAt,
+            orientation: .portrait,
+            mode: .postCapture,
+            imageFileURL: photo.fileURL,
+            imageSize: imageSize,
+            subjectCandidates: [],
+            cropCandidates: [CandidateRect(rect: CGRect(x: 0, y: 0, width: 1, height: 1), source: "center")],
+            metrics: metrics,
+            thermalCondition: ThermalCondition(processInfoState: ProcessInfo.processInfo.thermalState)
+        )
+    }
+
+    static func makeRecipe(from guidance: PhotoGuidanceResult) -> EditRecipe {
+        let temperature: Double
+        switch guidance.whiteBalanceShift {
+        case .cooler: temperature = -0.35
+        case .neutral: temperature = 0.0
+        case .warmer: temperature = 0.35
+        }
+        return EditRecipe(
+            lutID: guidance.lutID,
+            lutStrength: 0.65,
+            exposureDelta: min(max(guidance.exposureEVSuggestion, -1.0), 1.0),
+            temperatureDelta: temperature,
+            tintDelta: 0.0,
+            highlightsDelta: guidance.sceneType == "backlit" ? -0.2 : 0.0,
+            shadowsDelta: guidance.sceneType == "backlit" ? 0.35 : 0.0,
+            cropRect: guidance.cropRect
+        )
+    }
+}
+```
+
+- [ ] **Step 4: Write failing editor view model test**
+
+Create `AngelaTests/Presentation/EditorViewModelTests.swift`:
+
+```swift
+import CoreGraphics
+import XCTest
+@testable import Angela
+
+@MainActor
+final class EditorViewModelTests: XCTestCase {
+    func testUpdatesRecipeControls() {
+        let viewModel = EditorViewModel(recipe: EditRecipe(
+            lutID: "neutral_clean",
+            lutStrength: 0.5,
+            exposureDelta: 0,
+            temperatureDelta: 0,
+            tintDelta: 0,
+            highlightsDelta: 0,
+            shadowsDelta: 0,
+            cropRect: CGRect(x: 0, y: 0, width: 1, height: 1)
+        ))
+
+        viewModel.setExposure(0.75)
+        viewModel.setLUT("warm_indoor")
+
+        XCTAssertEqual(viewModel.recipe.exposureDelta, 0.75)
+        XCTAssertEqual(viewModel.recipe.lutID, "warm_indoor")
+    }
+}
+```
+
+- [ ] **Step 5: Implement editor view model and expanded editor UI**
+
+Create `Angela/Presentation/Editor/EditorViewModel.swift`:
+
+```swift
+import Foundation
+
+@MainActor
+final class EditorViewModel: ObservableObject {
+    @Published private(set) var recipe: EditRecipe
+    let registry: LUTRegistry
+
+    init(recipe: EditRecipe, registry: LUTRegistry = .v1) {
+        self.recipe = recipe
+        self.registry = registry
+    }
+
+    func setExposure(_ value: Double) {
+        recipe = EditRecipe(lutID: recipe.lutID, lutStrength: recipe.lutStrength, exposureDelta: value, temperatureDelta: recipe.temperatureDelta, tintDelta: recipe.tintDelta, highlightsDelta: recipe.highlightsDelta, shadowsDelta: recipe.shadowsDelta, cropRect: recipe.cropRect)
+    }
+
+    func setTemperature(_ value: Double) {
+        recipe = EditRecipe(lutID: recipe.lutID, lutStrength: recipe.lutStrength, exposureDelta: recipe.exposureDelta, temperatureDelta: value, tintDelta: recipe.tintDelta, highlightsDelta: recipe.highlightsDelta, shadowsDelta: recipe.shadowsDelta, cropRect: recipe.cropRect)
+    }
+
+    func setLUT(_ id: String) {
+        recipe = EditRecipe(lutID: registry.resolve(id).id, lutStrength: recipe.lutStrength, exposureDelta: recipe.exposureDelta, temperatureDelta: recipe.temperatureDelta, tintDelta: recipe.tintDelta, highlightsDelta: recipe.highlightsDelta, shadowsDelta: recipe.shadowsDelta, cropRect: recipe.cropRect)
+    }
+}
+```
+
+Modify `Angela/Presentation/Editor/EditorView.swift`:
+
+```swift
+import SwiftUI
+
+struct EditorView: View {
+    @StateObject var viewModel: EditorViewModel
+    let onSave: (EditRecipe) -> Void
+
+    var body: some View {
+        VStack(spacing: 16) {
+            Rectangle()
+                .fill(.black.opacity(0.08))
+                .overlay(cropOverlay)
+                .aspectRatio(4.0 / 3.0, contentMode: .fit)
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack {
+                    ForEach(viewModel.registry.ids, id: \.self) { id in
+                        Button(id) { viewModel.setLUT(id) }
+                            .buttonStyle(.bordered)
+                    }
+                }
+            }
+            Slider(value: Binding(get: { viewModel.recipe.exposureDelta }, set: viewModel.setExposure), in: -1...1) {
+                Text("Exposure")
+            }
+            Slider(value: Binding(get: { viewModel.recipe.temperatureDelta }, set: viewModel.setTemperature), in: -1...1) {
+                Text("Temperature")
+            }
+            Button("Save Edited Photo") {
+                onSave(viewModel.recipe)
+            }
+            .buttonStyle(.borderedProminent)
+        }
+        .padding()
+    }
+
+    private var cropOverlay: some View {
+        GeometryReader { proxy in
+            let rect = viewModel.recipe.cropRect
+            Rectangle()
+                .stroke(.yellow, lineWidth: 2)
+                .frame(width: proxy.size.width * rect.width, height: proxy.size.height * rect.height)
+                .position(x: proxy.size.width * rect.midX, y: proxy.size.height * rect.midY)
+        }
+    }
+}
+```
+
+- [ ] **Step 6: Run post-capture/editor tests**
+
+Run:
+
+```bash
+xcodebuild test -project Angela.xcodeproj -scheme Angela -destination 'platform=iOS Simulator,name=iPhone 17' -only-testing:AngelaTests/PostCaptureAnalysisPipelineTests -only-testing:AngelaTests/EditorViewModelTests
+```
+
+Expected: pass.
+
+- [ ] **Step 7: Commit**
+
+```bash
+git add Angela/Inference/PostCaptureAnalysisPipeline.swift Angela/Presentation/Editor AngelaTests/Inference/PostCaptureAnalysisPipelineTests.swift AngelaTests/Presentation/EditorViewModelTests.swift
+git commit -m "Add post-capture analysis and editor controls"
+```
+
+---
+
 ### Task 12: Post-Capture Save And Resource Wiring
 
 **Files:**
@@ -1969,6 +2897,8 @@ git commit -m "Add camera guidance UI shell"
 - Create: `Angela/Resources/LUTs/warm_indoor.cube`
 - Create: `Angela/Resources/LUTs/night_clean.cube`
 - Create: `Angela/Resources/LUTs/landscape_vivid.cube`
+- Create: `scripts/generate_v1_luts.py`
+- Create: `AngelaTests/Inference/ModelArtifactBundleLayoutTests.swift`
 - Modify: `Angela.xcodeproj/project.pbxproj`
 
 - [ ] **Step 1: Write photo saver compile test**
@@ -2072,7 +3002,25 @@ Modify `Angela.xcodeproj/project.pbxproj` to include:
 - `Angela/Resources/LUTs` in Copy Bundle Resources
 - `Vendor/runtime-artifacts/qwen3.5-0.8b` as a folder resource in Copy Bundle Resources
 
-- [ ] **Step 7: Run full simulator test suite**
+- [ ] **Step 7: Add bundle layout test**
+
+Create `AngelaTests/Inference/ModelArtifactBundleLayoutTests.swift`:
+
+```swift
+import XCTest
+@testable import Angela
+
+final class ModelArtifactBundleLayoutTests: XCTestCase {
+    func testResolverCanFindBundledArtifactsWhenPresent() throws {
+        let resolver = ModelArtifactResolver(bundle: .main)
+        let artifacts = try resolver.resolve()
+        XCTAssertTrue(artifacts.modelURL.lastPathComponent.contains("Qwen3.5-0.8B-Q4_K_M"))
+        XCTAssertEqual(artifacts.mmprojURL.lastPathComponent, "mmproj-F16.gguf")
+    }
+}
+```
+
+- [ ] **Step 8: Run full simulator test suite**
 
 Run:
 
@@ -2082,10 +3030,10 @@ xcodebuild test -project Angela.xcodeproj -scheme Angela -destination 'platform=
 
 Expected: all simulator-compatible tests pass.
 
-- [ ] **Step 8: Commit**
+- [ ] **Step 9: Commit**
 
 ```bash
-git add Angela/Enhancement/PhotoLibrarySaver.swift Angela/Resources Vendor/runtime-artifacts Angela.xcodeproj AngelaTests/Enhancement/PhotoLibrarySaverTests.swift
+git add Angela/Enhancement/PhotoLibrarySaver.swift Angela/Resources Vendor/runtime-artifacts scripts/generate_v1_luts.py Angela.xcodeproj AngelaTests/Enhancement/PhotoLibrarySaverTests.swift AngelaTests/Inference/ModelArtifactBundleLayoutTests.swift
 git commit -m "Wire post-capture save and app resources"
 ```
 
@@ -2131,6 +3079,7 @@ Minimum supported target for v1 local VLM: iOS 17, iPhone 12 or newer.
 - Launch app from SpringBoard.
 - Grant camera permission.
 - Confirm real camera preview appears.
+- Switch front/back cameras twice and confirm preview remains live.
 - Confirm live guidance changes after pointing the camera at a bright scene, dark scene, and backlit subject.
 - Capture a photo.
 - Confirm review/editor opens with crop, LUT, exposure, white-balance, highlight/shadow recipe values.
@@ -2221,7 +3170,7 @@ Expected: only intentionally untracked local files remain. The original `ios_sma
 
 ## Self-Review Checklist
 
-- Spec coverage: project shell, bundled artifacts, concurrency ownership, memory/thermal policy, prompt, parser, LUTs, frame-change policy, edit mapping, camera, live analysis, post-capture save, tests, and device checklist all have implementation tasks.
+- Spec coverage: project shell, bundled artifacts, concurrency ownership, memory/thermal policy, prompt, parser, LUTs, frame-change policy, camera preview, front/back switch, photo capture, live VLM retry, stale-result discard, temporary JPEG cleanup, edit mapping, editor controls, post-capture recipe generation, Photos save, tests, and device checklist all have implementation tasks.
 - Intentional gaps: App Store model delivery, remote config, telemetry, Auto Assist, advanced masks, zebra/focus peaking/histogram overlay, video, RAW, and cloud workflows remain deferred as specified.
-- Type consistency: use `FrameAnalysisInput`, `FrameMetrics`, `PhotoGuidanceResult`, `EditRecipe`, `RuntimeConfig`, `LUTRegistry`, `GuidancePromptBuilder`, `GuidanceParser`, `ModelArtifactResolver`, `VisionModelRunner`, `FrameChangePolicy`, `FrameAnalysisCoordinator`, and `CameraSessionController` consistently.
+- Type consistency: use `FrameAnalysisInput`, `FrameMetrics`, `PhotoGuidanceResult`, `EditRecipe`, `RuntimeConfig`, `LUTRegistry`, `GuidancePromptBuilder`, `GuidanceParser`, `ModelArtifactResolver`, `VisionModelRunner`, `LiveGuidancePipeline`, `PostCaptureAnalysisPipeline`, `FrameChangePolicy`, `FrameAnalysisCoordinator`, `LiveCameraAnalysisService`, and `CameraSessionController` consistently.
 - TDD sequence: every behavior task starts with a failing test or compile test, verifies failure, implements, verifies pass, then commits.
