@@ -11,15 +11,15 @@ enum ModelArtifactResolverError: LocalizedError, Equatable {
     var errorDescription: String? {
         switch self {
         case .missingArtifacts(let filenames):
-            "Missing model artifacts: \(filenames.joined(separator: ", "))"
+            let missing = filenames.joined(separator: ", ")
+            let expected = ModelArtifactFilenames.expected.joined(separator: ", ")
+            return "Missing model artifacts: \(missing). Expected model artifacts: \(expected)"
         }
     }
 }
 
 struct ModelArtifactResolver: Sendable {
     private static let artifactSubdirectory = "qwen3.5-0.8b"
-    private static let modelFilename = "Qwen3.5-0.8B-Q4_K_M.gguf"
-    private static let mmprojFilename = "mmproj-F16.gguf"
 
     private let bundle: Bundle
 
@@ -28,12 +28,12 @@ struct ModelArtifactResolver: Sendable {
     }
 
     func resolve() throws -> ModelArtifacts {
-        let modelURL = resolve(Self.modelFilename)
-        let mmprojURL = resolve(Self.mmprojFilename)
+        let modelURL = resolve(ModelArtifactFilenames.model)
+        let mmprojURL = resolve(ModelArtifactFilenames.mmproj)
 
         let missingFilenames = [
-            (Self.modelFilename, modelURL),
-            (Self.mmprojFilename, mmprojURL)
+            (ModelArtifactFilenames.model, modelURL),
+            (ModelArtifactFilenames.mmproj, mmprojURL)
         ].compactMap { filename, url in
             url == nil ? filename : nil
         }
@@ -49,4 +49,10 @@ struct ModelArtifactResolver: Sendable {
         bundle.url(forResource: filename, withExtension: nil, subdirectory: Self.artifactSubdirectory)
             ?? bundle.url(forResource: filename, withExtension: nil)
     }
+}
+
+private enum ModelArtifactFilenames {
+    static let model = "Qwen3.5-0.8B-Q4_K_M.gguf"
+    static let mmproj = "mmproj-F16.gguf"
+    static let expected = [model, mmproj]
 }
