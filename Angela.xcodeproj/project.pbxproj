@@ -13,6 +13,8 @@
 		331ADC4F0094835EB9FD050DF069311E /* RuntimeConfigTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A79765B6C9C3C2837079A6CCBB2145F0 /* RuntimeConfigTests.swift */; };
 		40E6C01AACBEC43E74F807F1CACE1B42 /* AVFoundation.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 628979D4D0A5AC3E933AD16418E0922C /* AVFoundation.framework */; };
 		45FB4BDD42B366976550BAB37FF9888C /* GuidancePromptBuilder.swift in Sources */ = {isa = PBXBuildFile; fileRef = 12F54608786E05591BAF0C267B9C238E /* GuidancePromptBuilder.swift */; };
+		53F85FB86F1B47DB93D29AB0 /* GuidanceParser.swift in Sources */ = {isa = PBXBuildFile; fileRef = 65E5C817551B44D786EC5742 /* GuidanceParser.swift */; };
+		59E32AA8E91A44C98F06E29B /* GuidanceParserTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4C5134F0D41C437A96ECA4BE /* GuidanceParserTests.swift */; };
 		5D56F329DEA81B0CA4E921E87478E966 /* Foundation.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 5F27CBB978FA67133143B3FC24F6D30E /* Foundation.framework */; };
 		78AE905F8FEB92184C889A6E8F020C1E /* GuidancePromptBuilderTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = F2C606BF2706F502EEC8AFD61B3869DE /* GuidancePromptBuilderTests.swift */; };
 		9A1998A01BFE5D8B43FD56F0857A7554 /* RuntimeConfig.swift in Sources */ = {isa = PBXBuildFile; fileRef = CE6DEF578F7B87439C4A225E88D6C3FE /* RuntimeConfig.swift */; };
@@ -43,8 +45,10 @@
 		12F54608786E05591BAF0C267B9C238E /* GuidancePromptBuilder.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; name = GuidancePromptBuilder.swift; path = Angela/Inference/GuidancePromptBuilder.swift; sourceTree = "<group>"; };
 		296C3EAEE9ACC2B1AA27248EADBF65C3 /* RootView.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; name = RootView.swift; path = Angela/Presentation/RootView.swift; sourceTree = "<group>"; };
 		2AA1C52BEAD1517DF0862D9D69A46939 /* UIKit.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = UIKit.framework; path = System/Library/Frameworks/UIKit.framework; sourceTree = SDKROOT; };
+		4C5134F0D41C437A96ECA4BE /* GuidanceParserTests.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; name = GuidanceParserTests.swift; path = AngelaTests/Inference/GuidanceParserTests.swift; sourceTree = "<group>"; };
 		5F27CBB978FA67133143B3FC24F6D30E /* Foundation.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = Foundation.framework; path = System/Library/Frameworks/Foundation.framework; sourceTree = SDKROOT; };
 		628979D4D0A5AC3E933AD16418E0922C /* AVFoundation.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = AVFoundation.framework; path = System/Library/Frameworks/AVFoundation.framework; sourceTree = SDKROOT; };
+		65E5C817551B44D786EC5742 /* GuidanceParser.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; name = GuidanceParser.swift; path = Angela/Inference/GuidanceParser.swift; sourceTree = "<group>"; };
 		7028AB0D251466FFD41368F9E3D85B48 /* SwiftUI.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = SwiftUI.framework; path = System/Library/Frameworks/SwiftUI.framework; sourceTree = SDKROOT; };
 		87B1CA287D4B2C9FD28C06864DA03AC1 /* LUTRegistryTests.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; name = LUTRegistryTests.swift; path = AngelaTests/Enhancement/LUTRegistryTests.swift; sourceTree = "<group>"; };
 		87BC3E1D1A48938680E20C1A618006A5 /* LUTRegistry.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; name = LUTRegistry.swift; path = Angela/Enhancement/LUTRegistry.swift; sourceTree = "<group>"; };
@@ -99,6 +103,7 @@
 			isa = PBXGroup;
 			children = (
 				F2C606BF2706F502EEC8AFD61B3869DE /* GuidancePromptBuilderTests.swift */,
+				4C5134F0D41C437A96ECA4BE /* GuidanceParserTests.swift */,
 			);
 			name = Inference;
 			sourceTree = "<group>";
@@ -150,6 +155,7 @@
 			isa = PBXGroup;
 			children = (
 				12F54608786E05591BAF0C267B9C238E /* GuidancePromptBuilder.swift */,
+				65E5C817551B44D786EC5742 /* GuidanceParser.swift */,
 				B6CBD005B5346F2D5C5077659A737554 /* PhotographyGuidanceModels.swift */,
 			);
 			name = Inference;
@@ -310,6 +316,7 @@
 				331ADC4F0094835EB9FD050DF069311E /* RuntimeConfigTests.swift in Sources */,
 				DEB6CC233E3F9715882373D9A490BC5D /* LUTRegistryTests.swift in Sources */,
 				78AE905F8FEB92184C889A6E8F020C1E /* GuidancePromptBuilderTests.swift in Sources */,
+				59E32AA8E91A44C98F06E29B /* GuidanceParserTests.swift in Sources */,
 				DC6B3253DF99DBFA826157598A23E994 /* SmokeTests.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
@@ -323,6 +330,7 @@
 				9A1998A01BFE5D8B43FD56F0857A7554 /* RuntimeConfig.swift in Sources */,
 				F4F9A4409A818559925B5384A6BB3938 /* LUTRegistry.swift in Sources */,
 				45FB4BDD42B366976550BAB37FF9888C /* GuidancePromptBuilder.swift in Sources */,
+				53F85FB86F1B47DB93D29AB0 /* GuidanceParser.swift in Sources */,
 				F272A6E769A6EA264E7296BA69B2959F /* PhotographyGuidanceModels.swift in Sources */,
 				22C93E34C951016FC757377244D9CDB2 /* RootView.swift in Sources */,
 			);
