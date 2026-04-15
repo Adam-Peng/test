@@ -1,0 +1,1 @@
+Vendor/runtime-artifacts/qwen3.5-0.8b/*.gguf filter=lfs diff=lfs merge=lfs -text
