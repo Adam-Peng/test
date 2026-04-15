@@ -117,6 +117,8 @@ if xcframework_path.exist?
 end
 
 normalize_sdk_framework_references(project)
+project.predictabilize_uuids
+project.predictabilize_uuids
 
 scheme = Xcodeproj::XCScheme.new
 scheme.add_build_target(app_target)
