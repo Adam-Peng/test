@@ -5,7 +5,7 @@ struct GuidancePromptBuilder: Sendable {
 
     func buildPrompt(for input: FrameAnalysisInput) -> String {
         let metricsJSON = """
-        {"average_luma":\(format(input.metrics.averageLuma)),"highlight_ratio":\(format(input.metrics.highlightRatio)),"shadow_ratio":\(format(input.metrics.shadowRatio)),"contrast_score":\(format(input.metrics.contrastScore)),"roll_degrees":\(format(input.metrics.rollDegrees)),"orientation":"\(input.orientation.rawValue)","thermal_condition":"\(input.thermalCondition.rawValue)","subject_candidates":\(rects(input.subjectCandidates)),"crop_candidates":\(rects(input.cropCandidates))}
+        {"average_luma":\(format(input.metrics.averageLuma)),"highlight_ratio":\(format(input.metrics.highlightRatio)),"shadow_ratio":\(format(input.metrics.shadowRatio)),"contrast_score":\(format(input.metrics.contrastScore)),"roll_degrees":\(format(input.metrics.rollDegrees)),"orientation":"\(input.orientation.rawValue)","thermal_condition":"\(input.thermalCondition.rawValue)","subject_candidates":\(rects(input.subjectCandidates, coordinateKey: "bbox")),"crop_candidates":\(rects(input.cropCandidates, coordinateKey: "rect"))}
         """
 
         return """
@@ -34,10 +34,10 @@ struct GuidancePromptBuilder: Sendable {
         """
     }
 
-    private func rects(_ candidates: [CandidateRect]) -> String {
+    private func rects(_ candidates: [CandidateRect], coordinateKey: String) -> String {
         let values = candidates.map { candidate in
             let r = candidate.rect
-            return #"{"bbox":[\#(format(Double(r.origin.x))),\#(format(Double(r.origin.y))),\#(format(Double(r.size.width))),\#(format(Double(r.size.height)))],"source":"\#(jsonEscaped(candidate.source))"}"#
+            return #"{"\#(jsonEscaped(coordinateKey))":[\#(format(Double(r.origin.x))),\#(format(Double(r.origin.y))),\#(format(Double(r.size.width))),\#(format(Double(r.size.height)))],"source":"\#(jsonEscaped(candidate.source))"}"#
         }
         return "[\(values.joined(separator: ","))]"
     }

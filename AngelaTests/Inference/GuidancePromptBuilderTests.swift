@@ -30,6 +30,8 @@ final class GuidancePromptBuilderTests: XCTestCase {
         XCTAssertTrue(prompt.contains("\"orientation\":\"portrait\""))
         XCTAssertTrue(prompt.contains("\"subject_candidates\""))
         XCTAssertTrue(prompt.contains("\"crop_candidates\""))
+        XCTAssertTrue(prompt.contains(#""subject_candidates":[{"bbox":[0.2,0.2,0.4,0.5],"source":"vision"}]"#))
+        XCTAssertTrue(prompt.contains(#""crop_candidates":[{"rect":[0.0,0.0,1.0,1.0],"source":"center"}]"#))
         XCTAssertTrue(prompt.contains("0.45"))
         XCTAssertTrue(prompt.contains("neutral_clean"))
         XCTAssertTrue(prompt.contains("\"schema_version\": 1"))

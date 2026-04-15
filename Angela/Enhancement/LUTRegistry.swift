@@ -12,7 +12,9 @@ struct LUTRegistry: Equatable, Sendable {
     var ids: [String] { profiles.map(\.id) }
 
     func resolve(_ id: String) -> LUTProfile {
-        profiles.first(where: { $0.id == id }) ?? profiles[0]
+        profiles.first(where: { $0.id == id })
+            ?? profiles.first(where: { $0.id == "neutral_clean" })
+            ?? profiles[0]
     }
 
     static let v1 = LUTRegistry(profiles: [
