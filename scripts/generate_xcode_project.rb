@@ -104,7 +104,7 @@ Dir.chdir(ROOT) do
 end
 
 frameworks_group = project.frameworks_group
-["AVFoundation", "Vision", "CoreImage", "Photos", "UIKit", "SwiftUI"].each do |framework_name|
+["AVFoundation", "Vision", "CoreImage", "Photos", "UIKit", "SwiftUI", "Accelerate", "Metal"].each do |framework_name|
   file_ref = frameworks_group.new_file("System/Library/Frameworks/#{framework_name}.framework")
   file_ref.source_tree = "SDKROOT"
   app_target.frameworks_build_phase.add_file_reference(file_ref)
