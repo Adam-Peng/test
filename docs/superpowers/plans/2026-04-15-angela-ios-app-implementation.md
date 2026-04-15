@@ -14,7 +14,9 @@
 
 Create these top-level project files:
 
-- `Angela.xcodeproj/project.pbxproj` - minimal Xcode project with app and unit test targets.
+- `.gitignore` - local build/model-artifact ignore rules.
+- `scripts/generate_xcode_project.rb` - declarative project generator using the installed Ruby `xcodeproj` gem.
+- `Angela.xcodeproj/project.pbxproj` - generated Xcode project with app and unit test targets.
 - `Angela/Info.plist` - camera and photo-library usage descriptions.
 - `Angela/Angela.entitlements` - empty baseline entitlements file for future extension.
 - `AngelaTests/Info.plist` - unit test bundle plist.
@@ -89,7 +91,9 @@ Reference source files:
 ### Task 1: Xcode Project Shell
 
 **Files:**
-- Create: `Angela.xcodeproj/project.pbxproj`
+- Create: `.gitignore`
+- Create: `scripts/generate_xcode_project.rb`
+- Generate: `Angela.xcodeproj/project.pbxproj`
 - Create: `Angela/Info.plist`
 - Create: `Angela/Angela.entitlements`
 - Create: `Angela/App/AngelaApp.swift`
@@ -203,23 +207,136 @@ Create `Angela/Angela.entitlements`:
 </plist>
 ```
 
-- [ ] **Step 4: Create the Xcode project**
+- [ ] **Step 4: Create `.gitignore`**
 
-Create a minimal `Angela.xcodeproj/project.pbxproj` with:
+Create `.gitignore`:
 
-- project name `Angela`
-- app target `Angela`
-- unit test target `AngelaTests`
-- iOS deployment target `17.0`
-- product bundle id `com.bo.angela`
-- `SWIFT_VERSION = 5.0`
-- app sources under `Angela/**`
-- test sources under `AngelaTests/**`
-- frameworks: SwiftUI, AVFoundation, Vision, CoreImage, Photos
+```gitignore
+DerivedData/
+.build/
+build/
+*.xcworkspace/xcuserdata/
+*.xcodeproj/xcuserdata/
+*.xcuserstate
+*.dSYM
+*.ipa
+*.gguf
+```
 
-Use the MuseLens `project.pbxproj` only as a reference for build setting names. Do not copy MuseLens target names, source file lists, or product screens.
+- [ ] **Step 5: Create the Xcode project generator**
 
-- [ ] **Step 5: Run the smoke test**
+Create `scripts/generate_xcode_project.rb`:
+
+```ruby
+#!/usr/bin/env ruby
+# frozen_string_literal: true
+
+require "fileutils"
+require "pathname"
+require "xcodeproj"
+
+ROOT = Pathname.new(File.expand_path("..", __dir__))
+PROJECT_PATH = ROOT + "Angela.xcodeproj"
+
+FileUtils.rm_rf(PROJECT_PATH)
+project = Xcodeproj::Project.new(PROJECT_PATH.to_s)
+
+app = project.new_target(:application, "Angela", :ios, "17.0")
+tests = project.new_target(:unit_test_bundle, "AngelaTests", :ios, "17.0")
+tests.add_dependency(app)
+
+def apply_common_settings(target)
+  target.build_configurations.each do |config|
+    settings = config.build_settings
+    settings["IPHONEOS_DEPLOYMENT_TARGET"] = "17.0"
+    settings["SWIFT_VERSION"] = "5.0"
+    settings["TARGETED_DEVICE_FAMILY"] = "1"
+    settings["CODE_SIGN_STYLE"] = "Automatic"
+    settings["CLANG_CXX_LANGUAGE_STANDARD"] = "gnu++17"
+    settings["CLANG_CXX_LIBRARY"] = "libc++"
+  end
+end
+
+apply_common_settings(app)
+apply_common_settings(tests)
+
+app.build_configurations.each do |config|
+  settings = config.build_settings
+  settings["PRODUCT_BUNDLE_IDENTIFIER"] = "com.bo.angela"
+  settings["INFOPLIST_FILE"] = "Angela/Info.plist"
+  settings["CODE_SIGN_ENTITLEMENTS"] = "Angela/Angela.entitlements"
+  settings["PRODUCT_NAME"] = "Angela"
+  settings["SWIFT_OBJC_BRIDGING_HEADER"] = "Angela/Angela-Bridging-Header.h" if File.exist?(ROOT + "Angela/Angela-Bridging-Header.h")
+end
+
+tests.build_configurations.each do |config|
+  settings = config.build_settings
+  settings["PRODUCT_BUNDLE_IDENTIFIER"] = "com.bo.angela.tests"
+  settings["INFOPLIST_FILE"] = "AngelaTests/Info.plist"
+  settings["PRODUCT_NAME"] = "AngelaTests"
+  settings["TEST_HOST"] = "$(BUILT_PRODUCTS_DIR)/Angela.app/$(BUNDLE_EXECUTABLE_FOLDER_PATH)/Angela"
+  settings["BUNDLE_LOADER"] = "$(TEST_HOST)"
+end
+
+def group_for(project, relative_path)
+  current = project.main_group
+  relative_path.dirname.each_filename do |part|
+    current = current[part] || current.new_group(part, part)
+  end
+  current
+end
+
+def add_source(project, target, absolute_path)
+  relative = absolute_path.relative_path_from(ROOT)
+  group = group_for(project, relative)
+  ref = group.files.find { |file| file.path == relative.basename.to_s } || group.new_file(relative.to_s)
+  target.add_file_references([ref])
+end
+
+def add_resource(project, target, path)
+  return unless File.exist?(path)
+
+  relative = Pathname.new(path).relative_path_from(ROOT)
+  group = group_for(project, relative)
+  ref = group.files.find { |file| file.path == relative.basename.to_s } || group.new_file(relative.to_s)
+  target.resources_build_phase.add_file_reference(ref, true)
+end
+
+Dir[ROOT + "Angela/**/*.swift"].each { |path| add_source(project, app, Pathname.new(path)) }
+Dir[ROOT + "Angela/**/*.mm"].each { |path| add_source(project, app, Pathname.new(path)) }
+Dir[ROOT + "AngelaTests/**/*.swift"].each { |path| add_source(project, tests, Pathname.new(path)) }
+
+[
+  ROOT + "Angela/Resources/LUTs",
+  ROOT + "Vendor/runtime-artifacts/qwen3.5-0.8b"
+].each { |path| add_resource(project, app, path) }
+
+xcframework = ROOT + "Vendor/llama.cpp/MuseLlamaMtmd.xcframework"
+if File.exist?(xcframework)
+  ref = project.frameworks_group.new_file(xcframework.relative_path_from(ROOT).to_s)
+  app.frameworks_build_phase.add_file_reference(ref)
+end
+
+%w[AVFoundation Vision CoreImage Photos UIKit SwiftUI].each do |framework|
+  ref = project.frameworks_group.new_file("System/Library/Frameworks/#{framework}.framework")
+  ref.source_tree = "SDKROOT"
+  app.frameworks_build_phase.add_file_reference(ref)
+end
+
+project.save
+```
+
+Run:
+
+```bash
+chmod +x scripts/generate_xcode_project.rb
+ruby -e 'require "xcodeproj"; puts Xcodeproj::VERSION'
+scripts/generate_xcode_project.rb
+```
+
+Expected: Ruby prints the installed `xcodeproj` version and `Angela.xcodeproj/project.pbxproj` is generated. Do not hand-edit `project.pbxproj`; rerun this script whenever source, resource, framework, or bridge settings change.
+
+- [ ] **Step 6: Run the smoke test**
 
 Run:
 
@@ -229,10 +346,10 @@ xcodebuild test -project Angela.xcodeproj -scheme Angela -destination 'platform=
 
 Expected: build succeeds and `SmokeTests/testAppNameIsAngela` passes. If `iPhone 17` is unavailable, run `xcrun simctl list devices available` and use the newest available iPhone simulator, then record the actual destination in the commit message body.
 
-- [ ] **Step 6: Commit**
+- [ ] **Step 7: Commit**
 
 ```bash
-git add Angela.xcodeproj Angela AngelaTests
+git add .gitignore scripts/generate_xcode_project.rb Angela.xcodeproj Angela AngelaTests
 git commit -m "Create Angela iOS project shell"
 ```
 
@@ -366,7 +483,7 @@ enum ThermalCondition: String, Codable, Equatable, Sendable {
     }
 }
 
-struct CandidateRect: Codable, Equatable, Sendable {
+struct CandidateRect: Equatable, Sendable {
     let rect: CGRect
     let source: String
 }
@@ -738,7 +855,12 @@ struct GuidanceParser: Sendable {
     func parse(_ raw: String) throws -> PhotoGuidanceResult {
         let json = extractJSON(from: raw)
         guard let data = json.data(using: .utf8) else { throw ParserError.invalidData }
-        let payload = try JSONDecoder().decode(Payload.self, from: data)
+        let payload: Payload
+        do {
+            payload = try JSONDecoder().decode(Payload.self, from: data)
+        } catch {
+            throw ParserError.invalidPayload
+        }
         guard payload.subjectBBox.count == 4, payload.cropRect.count == 4 else { throw ParserError.invalidPayload }
         guard payload.suggestions.allSatisfy({ !$0.reason.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }) else {
             throw ParserError.emptySuggestionReason
@@ -953,7 +1075,7 @@ git commit -m "Add model artifact resolver"
 - Create: `Angela/Inference/Runtime/AngelaLlamaMtmdRuntime.mm`
 - Create: `Angela/Angela-Bridging-Header.h`
 - Create: `Angela/Inference/VisionModelRunner.swift`
-- Modify: `Angela.xcodeproj/project.pbxproj`
+- Run: `scripts/generate_xcode_project.rb`
 - Copy: `Vendor/llama.cpp/MuseLlamaMtmd.xcframework`
 
 - [ ] **Step 1: Copy vendor xcframework**
@@ -1088,15 +1210,15 @@ private extension AngelaLlamaMtmdRuntime {
 }
 ```
 
-- [ ] **Step 7: Update project settings**
+- [ ] **Step 7: Regenerate project settings**
 
-Modify `Angela.xcodeproj/project.pbxproj`:
+Run:
 
-- add `Angela/Inference/Runtime/AngelaLlamaMtmdRuntime.mm` to app target sources
-- add `Vendor/llama.cpp/MuseLlamaMtmd.xcframework` to frameworks
-- set `SWIFT_OBJC_BRIDGING_HEADER = Angela/Angela-Bridging-Header.h`
-- set `CLANG_CXX_LANGUAGE_STANDARD = "gnu++17"`
-- set `CLANG_CXX_LIBRARY = "libc++"`
+```bash
+scripts/generate_xcode_project.rb
+```
+
+Expected: the generated project includes `Angela/Inference/Runtime/AngelaLlamaMtmdRuntime.mm`, links `Vendor/llama.cpp/MuseLlamaMtmd.xcframework`, and sets `SWIFT_OBJC_BRIDGING_HEADER = Angela/Angela-Bridging-Header.h`. Do not hand-edit `Angela.xcodeproj/project.pbxproj`.
 
 - [ ] **Step 8: Run compile test**
 
@@ -1415,6 +1537,8 @@ import CoreGraphics
 import Foundation
 
 struct EditRecipe: Equatable, Sendable {
+    // V1 keeps the source photo URL outside the recipe because the editor works on the just-captured image only.
+    // Add a source asset reference here when multi-photo editing is introduced.
     let lutID: String
     let lutStrength: Double
     let exposureDelta: Double
@@ -1589,7 +1713,6 @@ git commit -m "Add Core Image edit pipeline"
 - Create: `Angela/Capture/CameraSessionController.swift`
 - Create: `Angela/Capture/PhotoCaptureModels.swift`
 - Create: `Angela/Presentation/Camera/CameraPreviewView.swift`
-- Modify: `Angela.xcodeproj/project.pbxproj`
 
 - [ ] **Step 1: Write compile test for controller contract**
 
@@ -1690,12 +1813,15 @@ final class CameraSessionController: NSObject, @unchecked Sendable {
     func capturePhoto(completion: @escaping @Sendable (Result<CapturedPhoto, Error>) -> Void) {
         sessionQueue.async {
             let settings: AVCapturePhotoSettings
+            let fileExtension: String
             if self.photoOutput.availablePhotoCodecTypes.contains(.hevc) {
                 settings = AVCapturePhotoSettings(format: [AVVideoCodecKey: AVVideoCodecType.hevc])
+                fileExtension = "heic"
             } else {
                 settings = AVCapturePhotoSettings()
+                fileExtension = "jpg"
             }
-            let delegate = PhotoCaptureDelegate { [weak self] result in
+            let delegate = PhotoCaptureDelegate(fileExtension: fileExtension) { [weak self] result in
                 self?.sessionQueue.async {
                     self?.inFlightPhotoDelegate = nil
                 }
@@ -1750,8 +1876,10 @@ extension CameraSessionController: AVCaptureVideoDataOutputSampleBufferDelegate 
 
 private final class PhotoCaptureDelegate: NSObject, AVCapturePhotoCaptureDelegate {
     private let completion: @Sendable (Result<CapturedPhoto, Error>) -> Void
+    private let fileExtension: String
 
-    init(completion: @escaping @Sendable (Result<CapturedPhoto, Error>) -> Void) {
+    init(fileExtension: String, completion: @escaping @Sendable (Result<CapturedPhoto, Error>) -> Void) {
+        self.fileExtension = fileExtension
         self.completion = completion
     }
 
@@ -1765,20 +1893,12 @@ private final class PhotoCaptureDelegate: NSObject, AVCapturePhotoCaptureDelegat
             return
         }
         do {
-            let url = FileManager.default.temporaryDirectory.appendingPathComponent("\(UUID().uuidString).jpg")
+            let url = FileManager.default.temporaryDirectory.appendingPathComponent("\(UUID().uuidString).\(fileExtension)")
             try data.write(to: url, options: .atomic)
             completion(.success(CapturedPhoto(fileURL: url, createdAt: Date())))
         } catch {
             completion(.failure(error))
         }
-    }
-}
-
-private extension NSLock {
-    func withLock<T>(_ body: () -> T) -> T {
-        lock()
-        defer { unlock() }
-        return body()
     }
 }
 ```
@@ -2118,16 +2238,16 @@ actor LiveGuidancePipeline {
         let prompt = promptBuilder.buildPrompt(for: input)
         let firstBudget = input.mode == .live ? config.liveMaxTokens : config.postCaptureMaxTokens
         let retryBudget = input.mode == .live ? config.liveRetryMaxTokens : config.postCaptureRetryMaxTokens
+        let raw = try await infer(input.imageFileURL, prompt, firstBudget)
+        guard latestAcceptedFrameID == input.frameID else {
+            await cleanup(input)
+            return nil
+        }
         do {
-            let raw = try await infer(input.imageFileURL, prompt, firstBudget)
-            guard latestAcceptedFrameID == input.frameID else {
-                await cleanup(input)
-                return nil
-            }
             let parsed = try parser.parse(raw)
             await cleanup(input)
             return parsed
-        } catch {
+        } catch let error as GuidanceParser.ParserError {
             guard input.mode != .live || input.thermalCondition != .serious else {
                 await cleanup(input)
                 return nil
@@ -2141,6 +2261,9 @@ actor LiveGuidancePipeline {
             let parsed = try parser.parse(raw)
             await cleanup(input)
             return parsed
+        } catch {
+            await cleanup(input)
+            throw error
         }
     }
 
@@ -2224,8 +2347,10 @@ Create `Angela/Perception/LiveCameraAnalysisService.swift`:
 @preconcurrency import AVFoundation
 import CoreImage
 import Foundation
+import OSLog
 
 final class LiveCameraAnalysisService: @unchecked Sendable {
+    private static let logger = Logger(subsystem: "Angela", category: "LiveCameraAnalysis")
     private let queue = DispatchQueue(label: "Angela.LiveCameraAnalysis", qos: .userInitiated)
     private let config: RuntimeConfig
     private let exporter: FrameImageExporter
@@ -2293,6 +2418,7 @@ final class LiveCameraAnalysisService: @unchecked Sendable {
                     }
                 }
             } catch {
+                Self.logger.error("Live frame analysis failed: \(String(describing: error), privacy: .public)")
                 return
             }
         }
@@ -2341,7 +2467,7 @@ import XCTest
 @MainActor
 final class CameraViewModelTests: XCTestCase {
     func testInitialStateShowsModelLoadingUntilResolved() {
-        let viewModel = CameraViewModel()
+        let viewModel = CameraViewModel(environment: .testing(bundle: Bundle(for: CameraViewModelTests.self)))
         XCTAssertEqual(viewModel.modelStatus, .checking)
         XCTAssertTrue(viewModel.visibleSuggestions.isEmpty)
         XCTAssertEqual(viewModel.cameraPosition, .back)
@@ -2626,6 +2752,14 @@ struct AppEnvironment {
         lutRegistry: .v1,
         modelArtifactResolver: ModelArtifactResolver()
     )
+
+    static func testing(bundle: Bundle) -> AppEnvironment {
+        AppEnvironment(
+            runtimeConfig: .v1,
+            lutRegistry: .v1,
+            modelArtifactResolver: ModelArtifactResolver(bundle: bundle)
+        )
+    }
 }
 ```
 
@@ -2899,7 +3033,7 @@ git commit -m "Add post-capture analysis and editor controls"
 - Create: `Angela/Resources/LUTs/landscape_vivid.cube`
 - Create: `scripts/generate_v1_luts.py`
 - Create: `AngelaTests/Inference/ModelArtifactBundleLayoutTests.swift`
-- Modify: `Angela.xcodeproj/project.pbxproj`
+- Run: `scripts/generate_xcode_project.rb`
 
 - [ ] **Step 1: Write photo saver compile test**
 
@@ -2997,10 +3131,18 @@ Expected: both GGUF files exist under `Vendor/runtime-artifacts/qwen3.5-0.8b/`.
 
 - [ ] **Step 6: Wire resources into the app target**
 
-Modify `Angela.xcodeproj/project.pbxproj` to include:
+Run:
+
+```bash
+scripts/generate_xcode_project.rb
+```
+
+Expected: the generated project includes these resources:
 
 - `Angela/Resources/LUTs` in Copy Bundle Resources
 - `Vendor/runtime-artifacts/qwen3.5-0.8b` as a folder resource in Copy Bundle Resources
+
+Do not hand-edit `Angela.xcodeproj/project.pbxproj`.
 
 - [ ] **Step 7: Add bundle layout test**
 
@@ -3012,6 +3154,11 @@ import XCTest
 
 final class ModelArtifactBundleLayoutTests: XCTestCase {
     func testResolverCanFindBundledArtifactsWhenPresent() throws {
+        try XCTSkipUnless(
+            Bundle.main.url(forResource: "Qwen3.5-0.8B-Q4_K_M", withExtension: "gguf", subdirectory: "qwen3.5-0.8b") != nil
+            || Bundle.main.url(forResource: "Qwen3.5-0.8B-Q4_K_M", withExtension: "gguf") != nil,
+            "Bundled GGUF artifacts are not present in this simulator build."
+        )
         let resolver = ModelArtifactResolver(bundle: .main)
         let artifacts = try resolver.resolve()
         XCTAssertTrue(artifacts.modelURL.lastPathComponent.contains("Qwen3.5-0.8B-Q4_K_M"))
@@ -3033,7 +3180,7 @@ Expected: all simulator-compatible tests pass.
 - [ ] **Step 9: Commit**
 
 ```bash
-git add Angela/Enhancement/PhotoLibrarySaver.swift Angela/Resources Vendor/runtime-artifacts scripts/generate_v1_luts.py Angela.xcodeproj AngelaTests/Enhancement/PhotoLibrarySaverTests.swift AngelaTests/Inference/ModelArtifactBundleLayoutTests.swift
+git add Angela/Enhancement/PhotoLibrarySaver.swift Angela/Resources scripts/generate_v1_luts.py Angela.xcodeproj AngelaTests/Enhancement/PhotoLibrarySaverTests.swift AngelaTests/Inference/ModelArtifactBundleLayoutTests.swift
 git commit -m "Wire post-capture save and app resources"
 ```
 
@@ -3140,6 +3287,14 @@ git commit -m "Add Angela verification docs and scripts"
 
 ---
 
+## Known V1.1 Gaps
+
+The approved design includes memory-low degradation below roughly 400 MB available memory and repeated runtime memory error handling that unloads or disables the model. iOS does not expose a stable public "available memory" API suitable for a simple first implementation, and the initial llama.cpp bridge does not expose a safe unload/reload control beyond object lifetime. Track these as v1.1 work after first device measurements:
+
+- Subscribe to memory warning notifications and pause new analysis.
+- Surface runtime memory errors through `InferenceDiagnostics`.
+- Add an explicit model unload/reload method if the runtime bridge proves stable under repeated load cycles.
+
 ## Final Verification
 
 - [ ] Run the full simulator-compatible suite:
@@ -3170,7 +3325,7 @@ Expected: only intentionally untracked local files remain. The original `ios_sma
 
 ## Self-Review Checklist
 
-- Spec coverage: project shell, bundled artifacts, concurrency ownership, memory/thermal policy, prompt, parser, LUTs, frame-change policy, camera preview, front/back switch, photo capture, live VLM retry, stale-result discard, temporary JPEG cleanup, edit mapping, editor controls, post-capture recipe generation, Photos save, tests, and device checklist all have implementation tasks.
+- Spec coverage: project shell, bundled artifacts, concurrency ownership, thermal/low-power policy, prompt, parser, LUTs, frame-change policy, camera preview, front/back switch, photo capture, live VLM retry, stale-result discard, temporary JPEG cleanup, edit mapping, editor controls, post-capture recipe generation, Photos save, tests, and device checklist all have implementation tasks. Memory-low and runtime-memory-error model unloading are explicitly listed as V1.1 gaps.
 - Intentional gaps: App Store model delivery, remote config, telemetry, Auto Assist, advanced masks, zebra/focus peaking/histogram overlay, video, RAW, and cloud workflows remain deferred as specified.
 - Type consistency: use `FrameAnalysisInput`, `FrameMetrics`, `PhotoGuidanceResult`, `EditRecipe`, `RuntimeConfig`, `LUTRegistry`, `GuidancePromptBuilder`, `GuidanceParser`, `ModelArtifactResolver`, `VisionModelRunner`, `LiveGuidancePipeline`, `PostCaptureAnalysisPipeline`, `FrameChangePolicy`, `FrameAnalysisCoordinator`, `LiveCameraAnalysisService`, and `CameraSessionController` consistently.
 - TDD sequence: every behavior task starts with a failing test or compile test, verifies failure, implements, verifies pass, then commits.
