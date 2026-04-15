@@ -7,78 +7,114 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
-		052123E86CCEAA722B15543F68A41D2E /* RootView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 82150A847758D1BC2CC8CB16D2BFB529 /* RootView.swift */; };
-		1A1A5D724F5B04E98F9AE6AAC770D095 /* SmokeTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7FB3D99B91C221F8B7EDA974264F199F /* SmokeTests.swift */; };
-		41E271A07991D82459E1FB828BD2D62A /* PhotographyGuidanceModels.swift in Sources */ = {isa = PBXBuildFile; fileRef = BA808D2C9B326D903E308C999486F9C9 /* PhotographyGuidanceModels.swift */; };
-		7DC9737A72D692F022A949492C0BDF21 /* UIKit.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 2AA1C52BEAD1517DF0862D9D69A46939 /* UIKit.framework */; };
-		B886621892E8020BFD4A28002FE1EB9E /* Diagnostics.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9D6D098D96451572F14E6513CE649539 /* Diagnostics.swift */; };
-		BDE0DB18F041E58BF150BDB32C8892DC /* AngelaApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9B3A49E9EB48E727D8D18536FCCD61DF /* AngelaApp.swift */; };
-		C1CCC01315F7740204713E854A463179 /* Vision.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 96D66D169E7C9E81D61698504F7F6A34 /* Vision.framework */; };
-		C74110051CEABA8CEE5E313D7311A807 /* Foundation.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 5F27CBB978FA67133143B3FC24F6D30E /* Foundation.framework */; };
-		CDBB29C7B2866514BFA8D0657BE79EFF /* RuntimeConfig.swift in Sources */ = {isa = PBXBuildFile; fileRef = 421661C86AC82777D08AB1223E591691 /* RuntimeConfig.swift */; };
-		D3CDABD999E729F63606E8D8D339D934 /* Photos.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = D9938D693D9D07B442E20EC1AC37693F /* Photos.framework */; };
-		D7A9050BD68AEB35D015ED0E030010C3 /* Foundation.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 5F27CBB978FA67133143B3FC24F6D30E /* Foundation.framework */; };
-		E13D5632DDFD2E77E231620F17DF35D7 /* RuntimeConfigTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = CE0647E9DAB0972569329CFF33DCDBE5 /* RuntimeConfigTests.swift */; };
-		EA66CB6F2EFE2C7BA7B851215AF326DE /* CoreImage.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = F9EC92C393F0F105906466AF36D207E9 /* CoreImage.framework */; };
-		F0FA00EE5876A8DCFC1B96CE6C2036A5 /* AVFoundation.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 628979D4D0A5AC3E933AD16418E0922C /* AVFoundation.framework */; };
-		F82E29BB5C5F61B2B1B4EF05E92F7FD8 /* SwiftUI.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 7028AB0D251466FFD41368F9E3D85B48 /* SwiftUI.framework */; };
+		1099EE71C71DA8D34D7B54C5D76B6199 /* AngelaApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = A9B68A2BF1DA704280F203F61FBC5004 /* AngelaApp.swift */; };
+		22C93E34C951016FC757377244D9CDB2 /* RootView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 296C3EAEE9ACC2B1AA27248EADBF65C3 /* RootView.swift */; };
+		2A40482471BC8EABC15836099FE10FDD /* Foundation.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 5F27CBB978FA67133143B3FC24F6D30E /* Foundation.framework */; };
+		331ADC4F0094835EB9FD050DF069311E /* RuntimeConfigTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A79765B6C9C3C2837079A6CCBB2145F0 /* RuntimeConfigTests.swift */; };
+		40E6C01AACBEC43E74F807F1CACE1B42 /* AVFoundation.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 628979D4D0A5AC3E933AD16418E0922C /* AVFoundation.framework */; };
+		45FB4BDD42B366976550BAB37FF9888C /* GuidancePromptBuilder.swift in Sources */ = {isa = PBXBuildFile; fileRef = 12F54608786E05591BAF0C267B9C238E /* GuidancePromptBuilder.swift */; };
+		5D56F329DEA81B0CA4E921E87478E966 /* Foundation.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 5F27CBB978FA67133143B3FC24F6D30E /* Foundation.framework */; };
+		78AE905F8FEB92184C889A6E8F020C1E /* GuidancePromptBuilderTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = F2C606BF2706F502EEC8AFD61B3869DE /* GuidancePromptBuilderTests.swift */; };
+		9A1998A01BFE5D8B43FD56F0857A7554 /* RuntimeConfig.swift in Sources */ = {isa = PBXBuildFile; fileRef = CE6DEF578F7B87439C4A225E88D6C3FE /* RuntimeConfig.swift */; };
+		ABEB5E37802A7F8AFB3C53B213D7D875 /* Diagnostics.swift in Sources */ = {isa = PBXBuildFile; fileRef = ED19AFF4AA9771BDA38C65E791B7AD3A /* Diagnostics.swift */; };
+		AFDB27823DD153BCEF1E7A4B82BBF111 /* Vision.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 96D66D169E7C9E81D61698504F7F6A34 /* Vision.framework */; };
+		B0BEB6E07FBD63B6B7AE4694616F6D10 /* Photos.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = D9938D693D9D07B442E20EC1AC37693F /* Photos.framework */; };
+		CC32FE95AC9D61CD5707BD71B1672EDC /* SwiftUI.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 7028AB0D251466FFD41368F9E3D85B48 /* SwiftUI.framework */; };
+		D8C14EB8282C43E0E5B100B41D37AD38 /* CoreImage.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = F9EC92C393F0F105906466AF36D207E9 /* CoreImage.framework */; };
+		DC6B3253DF99DBFA826157598A23E994 /* SmokeTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0321E3B97FB0EB4B767FF6BB6432017D /* SmokeTests.swift */; };
+		DEB6CC233E3F9715882373D9A490BC5D /* LUTRegistryTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 87B1CA287D4B2C9FD28C06864DA03AC1 /* LUTRegistryTests.swift */; };
+		F272A6E769A6EA264E7296BA69B2959F /* PhotographyGuidanceModels.swift in Sources */ = {isa = PBXBuildFile; fileRef = B6CBD005B5346F2D5C5077659A737554 /* PhotographyGuidanceModels.swift */; };
+		F4F9A4409A818559925B5384A6BB3938 /* LUTRegistry.swift in Sources */ = {isa = PBXBuildFile; fileRef = 87BC3E1D1A48938680E20C1A618006A5 /* LUTRegistry.swift */; };
+		F8720B5607C0D2D62E8ACE2E80D0695F /* UIKit.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 2AA1C52BEAD1517DF0862D9D69A46939 /* UIKit.framework */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
-		97133F05234690D8D9CCA0ACEDAE4B89 /* PBXContainerItemProxy */ = {
+		CDCBE27427857D0B82E9DEE3D0A340C6 /* PBXContainerItemProxy */ = {
 			isa = PBXContainerItemProxy;
 			containerPortal = 03582E8559F1C6A1D37B7716E8AF8657 /* Project object */;
 			proxyType = 1;
-			remoteGlobalIDString = 44EA424D2EFBBA6729E91C6F636C3FCE;
+			remoteGlobalIDString = 95CE93A50B5FF0800C5093DD3B479398;
 			remoteInfo = Angela;
 		};
 /* End PBXContainerItemProxy section */
 
 /* Begin PBXFileReference section */
+		0321E3B97FB0EB4B767FF6BB6432017D /* SmokeTests.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; name = SmokeTests.swift; path = AngelaTests/SmokeTests.swift; sourceTree = "<group>"; };
+		12F54608786E05591BAF0C267B9C238E /* GuidancePromptBuilder.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; name = GuidancePromptBuilder.swift; path = Angela/Inference/GuidancePromptBuilder.swift; sourceTree = "<group>"; };
+		296C3EAEE9ACC2B1AA27248EADBF65C3 /* RootView.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; name = RootView.swift; path = Angela/Presentation/RootView.swift; sourceTree = "<group>"; };
 		2AA1C52BEAD1517DF0862D9D69A46939 /* UIKit.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = UIKit.framework; path = System/Library/Frameworks/UIKit.framework; sourceTree = SDKROOT; };
-		421661C86AC82777D08AB1223E591691 /* RuntimeConfig.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; name = RuntimeConfig.swift; path = Angela/DataConfig/RuntimeConfig.swift; sourceTree = "<group>"; };
 		5F27CBB978FA67133143B3FC24F6D30E /* Foundation.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = Foundation.framework; path = System/Library/Frameworks/Foundation.framework; sourceTree = SDKROOT; };
 		628979D4D0A5AC3E933AD16418E0922C /* AVFoundation.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = AVFoundation.framework; path = System/Library/Frameworks/AVFoundation.framework; sourceTree = SDKROOT; };
 		7028AB0D251466FFD41368F9E3D85B48 /* SwiftUI.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = SwiftUI.framework; path = System/Library/Frameworks/SwiftUI.framework; sourceTree = SDKROOT; };
-		7FB3D99B91C221F8B7EDA974264F199F /* SmokeTests.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; name = SmokeTests.swift; path = AngelaTests/SmokeTests.swift; sourceTree = "<group>"; };
-		82150A847758D1BC2CC8CB16D2BFB529 /* RootView.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; name = RootView.swift; path = Angela/Presentation/RootView.swift; sourceTree = "<group>"; };
+		87B1CA287D4B2C9FD28C06864DA03AC1 /* LUTRegistryTests.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; name = LUTRegistryTests.swift; path = AngelaTests/Enhancement/LUTRegistryTests.swift; sourceTree = "<group>"; };
+		87BC3E1D1A48938680E20C1A618006A5 /* LUTRegistry.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; name = LUTRegistry.swift; path = Angela/Enhancement/LUTRegistry.swift; sourceTree = "<group>"; };
 		96D66D169E7C9E81D61698504F7F6A34 /* Vision.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = Vision.framework; path = System/Library/Frameworks/Vision.framework; sourceTree = SDKROOT; };
-		9B3A49E9EB48E727D8D18536FCCD61DF /* AngelaApp.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; name = AngelaApp.swift; path = Angela/App/AngelaApp.swift; sourceTree = "<group>"; };
-		9D6D098D96451572F14E6513CE649539 /* Diagnostics.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; name = Diagnostics.swift; path = Angela/DataConfig/Diagnostics.swift; sourceTree = "<group>"; };
+		A79765B6C9C3C2837079A6CCBB2145F0 /* RuntimeConfigTests.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; name = RuntimeConfigTests.swift; path = AngelaTests/DataConfig/RuntimeConfigTests.swift; sourceTree = "<group>"; };
 		A8C7EF11F066EAC3095105EC26C59E1F /* AngelaTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = AngelaTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
-		BA808D2C9B326D903E308C999486F9C9 /* PhotographyGuidanceModels.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; name = PhotographyGuidanceModels.swift; path = Angela/Inference/PhotographyGuidanceModels.swift; sourceTree = "<group>"; };
-		CE0647E9DAB0972569329CFF33DCDBE5 /* RuntimeConfigTests.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; name = RuntimeConfigTests.swift; path = AngelaTests/DataConfig/RuntimeConfigTests.swift; sourceTree = "<group>"; };
+		A9B68A2BF1DA704280F203F61FBC5004 /* AngelaApp.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; name = AngelaApp.swift; path = Angela/App/AngelaApp.swift; sourceTree = "<group>"; };
+		B6CBD005B5346F2D5C5077659A737554 /* PhotographyGuidanceModels.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; name = PhotographyGuidanceModels.swift; path = Angela/Inference/PhotographyGuidanceModels.swift; sourceTree = "<group>"; };
+		CE6DEF578F7B87439C4A225E88D6C3FE /* RuntimeConfig.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; name = RuntimeConfig.swift; path = Angela/DataConfig/RuntimeConfig.swift; sourceTree = "<group>"; };
 		D9938D693D9D07B442E20EC1AC37693F /* Photos.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = Photos.framework; path = System/Library/Frameworks/Photos.framework; sourceTree = SDKROOT; };
+		ED19AFF4AA9771BDA38C65E791B7AD3A /* Diagnostics.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; name = Diagnostics.swift; path = Angela/DataConfig/Diagnostics.swift; sourceTree = "<group>"; };
+		F2C606BF2706F502EEC8AFD61B3869DE /* GuidancePromptBuilderTests.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; name = GuidancePromptBuilderTests.swift; path = AngelaTests/Inference/GuidancePromptBuilderTests.swift; sourceTree = "<group>"; };
 		F4C62270457C0B7BA972F5668993F84F /* Angela.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = Angela.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		F9EC92C393F0F105906466AF36D207E9 /* CoreImage.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = CoreImage.framework; path = System/Library/Frameworks/CoreImage.framework; sourceTree = SDKROOT; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
-		8DE19BE291A5411249BB291E39F561D8 /* Frameworks */ = {
+		145EFA10BC57AAED134FC9C630133DFE /* Frameworks */ = {
 			isa = PBXFrameworksBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
-				C74110051CEABA8CEE5E313D7311A807 /* Foundation.framework in Frameworks */,
-				F0FA00EE5876A8DCFC1B96CE6C2036A5 /* AVFoundation.framework in Frameworks */,
-				C1CCC01315F7740204713E854A463179 /* Vision.framework in Frameworks */,
-				EA66CB6F2EFE2C7BA7B851215AF326DE /* CoreImage.framework in Frameworks */,
-				D3CDABD999E729F63606E8D8D339D934 /* Photos.framework in Frameworks */,
-				7DC9737A72D692F022A949492C0BDF21 /* UIKit.framework in Frameworks */,
-				F82E29BB5C5F61B2B1B4EF05E92F7FD8 /* SwiftUI.framework in Frameworks */,
+				5D56F329DEA81B0CA4E921E87478E966 /* Foundation.framework in Frameworks */,
+				40E6C01AACBEC43E74F807F1CACE1B42 /* AVFoundation.framework in Frameworks */,
+				AFDB27823DD153BCEF1E7A4B82BBF111 /* Vision.framework in Frameworks */,
+				D8C14EB8282C43E0E5B100B41D37AD38 /* CoreImage.framework in Frameworks */,
+				B0BEB6E07FBD63B6B7AE4694616F6D10 /* Photos.framework in Frameworks */,
+				F8720B5607C0D2D62E8ACE2E80D0695F /* UIKit.framework in Frameworks */,
+				CC32FE95AC9D61CD5707BD71B1672EDC /* SwiftUI.framework in Frameworks */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
-		AB96CB6FA2A905A332A0587633021B75 /* Frameworks */ = {
+		D342807A1263801A00B9525C7755826B /* Frameworks */ = {
 			isa = PBXFrameworksBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
-				D7A9050BD68AEB35D015ED0E030010C3 /* Foundation.framework in Frameworks */,
+				2A40482471BC8EABC15836099FE10FDD /* Foundation.framework in Frameworks */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
 /* End PBXFrameworksBuildPhase section */
 
 /* Begin PBXGroup section */
+		0CCF1E9BA7B8053B304A3F14E8A9E625 /* Enhancement */ = {
+			isa = PBXGroup;
+			children = (
+				87BC3E1D1A48938680E20C1A618006A5 /* LUTRegistry.swift */,
+			);
+			name = Enhancement;
+			sourceTree = "<group>";
+		};
+		16830124BC45C8E21C53E967DAFB31EA /* Inference */ = {
+			isa = PBXGroup;
+			children = (
+				F2C606BF2706F502EEC8AFD61B3869DE /* GuidancePromptBuilderTests.swift */,
+			);
+			name = Inference;
+			sourceTree = "<group>";
+		};
+		1FE50992FA27839B7CEA266DB80D32E0 /* Angela */ = {
+			isa = PBXGroup;
+			children = (
+				496A1AABCAB78C68B9DEAAF8966A7EDA /* App */,
+				FEEE5ED46150C822230B07D6D6CADD80 /* DataConfig */,
+				0CCF1E9BA7B8053B304A3F14E8A9E625 /* Enhancement */,
+				59EAA947D6773D55FC8B80DAE90FE304 /* Inference */,
+				8B538AEE18238824BA4CA7ACD4F7637B /* Presentation */,
+			);
+			name = Angela;
+			sourceTree = "<group>";
+		};
 		3D8324CB3168B48B95E87ECE81DC7436 /* Products */ = {
 			isa = PBXGroup;
 			children = (
@@ -102,40 +138,40 @@
 			name = Frameworks;
 			sourceTree = "<group>";
 		};
-		44A2E1DFB7DBAECCF8816362522F9C70 /* Angela */ = {
+		496A1AABCAB78C68B9DEAAF8966A7EDA /* App */ = {
 			isa = PBXGroup;
 			children = (
-				DA10E97D19E7BDBA0E9E88301B908CB4 /* App */,
-				BE67E12A38D8943AB5668983EE780A9E /* DataConfig */,
-				7A9BC61577EBC7DC8F70FA851651365A /* Inference */,
-				4FDD8D2CC3ECABF6F0DCD1D8ED0B239F /* Presentation */,
+				A9B68A2BF1DA704280F203F61FBC5004 /* AngelaApp.swift */,
 			);
-			name = Angela;
+			name = App;
 			sourceTree = "<group>";
 		};
-		4FDD8D2CC3ECABF6F0DCD1D8ED0B239F /* Presentation */ = {
+		59EAA947D6773D55FC8B80DAE90FE304 /* Inference */ = {
 			isa = PBXGroup;
 			children = (
-				82150A847758D1BC2CC8CB16D2BFB529 /* RootView.swift */,
+				12F54608786E05591BAF0C267B9C238E /* GuidancePromptBuilder.swift */,
+				B6CBD005B5346F2D5C5077659A737554 /* PhotographyGuidanceModels.swift */,
 			);
-			name = Presentation;
+			name = Inference;
 			sourceTree = "<group>";
 		};
-		64709B547F0393B7C3CE5833CD8344E6 /* AngelaTests */ = {
+		5B6C07547B684FFEAC602F88D92D2BF6 /* AngelaTests */ = {
 			isa = PBXGroup;
 			children = (
-				AF22DC311D1FE5ECBD9C40643DCA4D49 /* DataConfig */,
-				7FB3D99B91C221F8B7EDA974264F199F /* SmokeTests.swift */,
+				A47384266E37A1AF556F5F014B22BC34 /* DataConfig */,
+				FAF9110DCB4B043F511D831A8A1E5DFB /* Enhancement */,
+				16830124BC45C8E21C53E967DAFB31EA /* Inference */,
+				0321E3B97FB0EB4B767FF6BB6432017D /* SmokeTests.swift */,
 			);
 			name = AngelaTests;
 			sourceTree = "<group>";
 		};
-		7A9BC61577EBC7DC8F70FA851651365A /* Inference */ = {
+		8B538AEE18238824BA4CA7ACD4F7637B /* Presentation */ = {
 			isa = PBXGroup;
 			children = (
-				BA808D2C9B326D903E308C999486F9C9 /* PhotographyGuidanceModels.swift */,
+				296C3EAEE9ACC2B1AA27248EADBF65C3 /* RootView.swift */,
 			);
-			name = Inference;
+			name = Presentation;
 			sourceTree = "<group>";
 		};
 		8F958EEB0D0B32FA7050E2345B909172 /* iOS */ = {
@@ -151,64 +187,46 @@
 			children = (
 				3D8324CB3168B48B95E87ECE81DC7436 /* Products */,
 				3E24D8BEEFD660C0DDE75D707215ABAC /* Frameworks */,
-				44A2E1DFB7DBAECCF8816362522F9C70 /* Angela */,
-				64709B547F0393B7C3CE5833CD8344E6 /* AngelaTests */,
+				1FE50992FA27839B7CEA266DB80D32E0 /* Angela */,
+				5B6C07547B684FFEAC602F88D92D2BF6 /* AngelaTests */,
 			);
 			sourceTree = "<group>";
 		};
-		AF22DC311D1FE5ECBD9C40643DCA4D49 /* DataConfig */ = {
+		A47384266E37A1AF556F5F014B22BC34 /* DataConfig */ = {
 			isa = PBXGroup;
 			children = (
-				CE0647E9DAB0972569329CFF33DCDBE5 /* RuntimeConfigTests.swift */,
+				A79765B6C9C3C2837079A6CCBB2145F0 /* RuntimeConfigTests.swift */,
 			);
 			name = DataConfig;
 			sourceTree = "<group>";
 		};
-		BE67E12A38D8943AB5668983EE780A9E /* DataConfig */ = {
+		FAF9110DCB4B043F511D831A8A1E5DFB /* Enhancement */ = {
 			isa = PBXGroup;
 			children = (
-				9D6D098D96451572F14E6513CE649539 /* Diagnostics.swift */,
-				421661C86AC82777D08AB1223E591691 /* RuntimeConfig.swift */,
+				87B1CA287D4B2C9FD28C06864DA03AC1 /* LUTRegistryTests.swift */,
 			);
-			name = DataConfig;
+			name = Enhancement;
 			sourceTree = "<group>";
 		};
-		DA10E97D19E7BDBA0E9E88301B908CB4 /* App */ = {
+		FEEE5ED46150C822230B07D6D6CADD80 /* DataConfig */ = {
 			isa = PBXGroup;
 			children = (
-				9B3A49E9EB48E727D8D18536FCCD61DF /* AngelaApp.swift */,
+				ED19AFF4AA9771BDA38C65E791B7AD3A /* Diagnostics.swift */,
+				CE6DEF578F7B87439C4A225E88D6C3FE /* RuntimeConfig.swift */,
 			);
-			name = App;
+			name = DataConfig;
 			sourceTree = "<group>";
 		};
 /* End PBXGroup section */
 
 /* Begin PBXNativeTarget section */
-		428DE28A6F2332E67F5AFCBA9C056C2E /* AngelaTests */ = {
+		95CE93A50B5FF0800C5093DD3B479398 /* Angela */ = {
 			isa = PBXNativeTarget;
-			buildConfigurationList = BF8F6247A37782B46DE1552722E57B21 /* Build configuration list for PBXNativeTarget "AngelaTests" */;
+			buildConfigurationList = E48EEA7B6C3287DEAAB1E73474790311 /* Build configuration list for PBXNativeTarget "Angela" */;
 			buildPhases = (
-				5D92DC6B6E6B82E6B1886AD985046B01 /* Sources */,
-				AB96CB6FA2A905A332A0587633021B75 /* Frameworks */,
-				2E6369BACAA11727CD9605F3464E7048 /* Resources */,
-			);
-			buildRules = (
-			);
-			dependencies = (
-				7C49C8271E5A351499B69FB51FCDC514 /* PBXTargetDependency */,
-			);
-			name = AngelaTests;
-			productName = AngelaTests;
-			productReference = A8C7EF11F066EAC3095105EC26C59E1F /* AngelaTests.xctest */;
-			productType = "com.apple.product-type.bundle.unit-test";
-		};
-		44EA424D2EFBBA6729E91C6F636C3FCE /* Angela */ = {
-			isa = PBXNativeTarget;
-			buildConfigurationList = E7B35A68B39687D362DA09D2097FB0C1 /* Build configuration list for PBXNativeTarget "Angela" */;
-			buildPhases = (
-				46C717B99E5FF387DAB644F8B4EBAD6F /* Sources */,
-				8DE19BE291A5411249BB291E39F561D8 /* Frameworks */,
-				3C25ED2C3698855A2CD1EDCBEF03AFD9 /* Resources */,
+				5AD7C7FFC99EB2C04822FC8D2AC047C5 /* Sources */,
+				145EFA10BC57AAED134FC9C630133DFE /* Frameworks */,
+				C84E9FA0FE0E30A47A28FBDA7C03DC57 /* Resources */,
 			);
 			buildRules = (
 			);
@@ -218,6 +236,24 @@
 			productName = Angela;
 			productReference = F4C62270457C0B7BA972F5668993F84F /* Angela.app */;
 			productType = "com.apple.product-type.application";
+		};
+		CB8619339ADF281C15CF4A4863746C20 /* AngelaTests */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 624E877E7512220656121EFDA6C0D56A /* Build configuration list for PBXNativeTarget "AngelaTests" */;
+			buildPhases = (
+				59539125543E96F386F38D618DF0E2FA /* Sources */,
+				D342807A1263801A00B9525C7755826B /* Frameworks */,
+				DA537BB02184752C940703216C961BC5 /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+				FAC5985F04AFDED04ADDF9FAF380C268 /* PBXTargetDependency */,
+			);
+			name = AngelaTests;
+			productName = AngelaTests;
+			productReference = A8C7EF11F066EAC3095105EC26C59E1F /* AngelaTests.xctest */;
+			productType = "com.apple.product-type.bundle.unit-test";
 		};
 /* End PBXNativeTarget section */
 
@@ -243,21 +279,21 @@
 			projectDirPath = "";
 			projectRoot = "";
 			targets = (
-				44EA424D2EFBBA6729E91C6F636C3FCE /* Angela */,
-				428DE28A6F2332E67F5AFCBA9C056C2E /* AngelaTests */,
+				95CE93A50B5FF0800C5093DD3B479398 /* Angela */,
+				CB8619339ADF281C15CF4A4863746C20 /* AngelaTests */,
 			);
 		};
 /* End PBXProject section */
 
 /* Begin PBXResourcesBuildPhase section */
-		2E6369BACAA11727CD9605F3464E7048 /* Resources */ = {
+		C84E9FA0FE0E30A47A28FBDA7C03DC57 /* Resources */ = {
 			isa = PBXResourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
-		3C25ED2C3698855A2CD1EDCBEF03AFD9 /* Resources */ = {
+		DA537BB02184752C940703216C961BC5 /* Resources */ = {
 			isa = PBXResourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
@@ -267,39 +303,63 @@
 /* End PBXResourcesBuildPhase section */
 
 /* Begin PBXSourcesBuildPhase section */
-		46C717B99E5FF387DAB644F8B4EBAD6F /* Sources */ = {
+		59539125543E96F386F38D618DF0E2FA /* Sources */ = {
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
-				BDE0DB18F041E58BF150BDB32C8892DC /* AngelaApp.swift in Sources */,
-				B886621892E8020BFD4A28002FE1EB9E /* Diagnostics.swift in Sources */,
-				CDBB29C7B2866514BFA8D0657BE79EFF /* RuntimeConfig.swift in Sources */,
-				41E271A07991D82459E1FB828BD2D62A /* PhotographyGuidanceModels.swift in Sources */,
-				052123E86CCEAA722B15543F68A41D2E /* RootView.swift in Sources */,
+				331ADC4F0094835EB9FD050DF069311E /* RuntimeConfigTests.swift in Sources */,
+				DEB6CC233E3F9715882373D9A490BC5D /* LUTRegistryTests.swift in Sources */,
+				78AE905F8FEB92184C889A6E8F020C1E /* GuidancePromptBuilderTests.swift in Sources */,
+				DC6B3253DF99DBFA826157598A23E994 /* SmokeTests.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
-		5D92DC6B6E6B82E6B1886AD985046B01 /* Sources */ = {
+		5AD7C7FFC99EB2C04822FC8D2AC047C5 /* Sources */ = {
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
-				E13D5632DDFD2E77E231620F17DF35D7 /* RuntimeConfigTests.swift in Sources */,
-				1A1A5D724F5B04E98F9AE6AAC770D095 /* SmokeTests.swift in Sources */,
+				1099EE71C71DA8D34D7B54C5D76B6199 /* AngelaApp.swift in Sources */,
+				ABEB5E37802A7F8AFB3C53B213D7D875 /* Diagnostics.swift in Sources */,
+				9A1998A01BFE5D8B43FD56F0857A7554 /* RuntimeConfig.swift in Sources */,
+				F4F9A4409A818559925B5384A6BB3938 /* LUTRegistry.swift in Sources */,
+				45FB4BDD42B366976550BAB37FF9888C /* GuidancePromptBuilder.swift in Sources */,
+				F272A6E769A6EA264E7296BA69B2959F /* PhotographyGuidanceModels.swift in Sources */,
+				22C93E34C951016FC757377244D9CDB2 /* RootView.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
 /* End PBXSourcesBuildPhase section */
 
 /* Begin PBXTargetDependency section */
-		7C49C8271E5A351499B69FB51FCDC514 /* PBXTargetDependency */ = {
+		FAC5985F04AFDED04ADDF9FAF380C268 /* PBXTargetDependency */ = {
 			isa = PBXTargetDependency;
 			name = Angela;
-			target = 44EA424D2EFBBA6729E91C6F636C3FCE /* Angela */;
-			targetProxy = 97133F05234690D8D9CCA0ACEDAE4B89 /* PBXContainerItemProxy */;
+			target = 95CE93A50B5FF0800C5093DD3B479398 /* Angela */;
+			targetProxy = CDCBE27427857D0B82E9DEE3D0A340C6 /* PBXContainerItemProxy */;
 		};
 /* End PBXTargetDependency section */
 
 /* Begin XCBuildConfiguration section */
+		268C199F82BE780CFBB1635984E9D90E /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				BUNDLE_LOADER = "$(TEST_HOST)";
+				CLANG_CXX_LANGUAGE_STANDARD = "gnu++17";
+				CLANG_CXX_LIBRARY = "libc++";
+				CLANG_ENABLE_OBJC_WEAK = NO;
+				CODE_SIGN_STYLE = Automatic;
+				INFOPLIST_FILE = AngelaTests/Info.plist;
+				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
+				PRODUCT_BUNDLE_IDENTIFIER = com.bo.angela.tests;
+				PRODUCT_NAME = AngelaTests;
+				SDKROOT = iphoneos;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = 1;
+				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/Angela.app/$(BUNDLE_EXECUTABLE_FOLDER_PATH)/Angela";
+				VALIDATE_PRODUCT = YES;
+			};
+			name = Release;
+		};
 		26B7EA98202CCBD383ADC668991D48AB /* Release */ = {
 			isa = XCBuildConfiguration;
 			buildSettings = {
@@ -354,7 +414,28 @@
 			};
 			name = Release;
 		};
-		67B9B3ED1FF3430C6A22A66BAA7F4303 /* Release */ = {
+		2EACD7FFE708845BCAA615F360D21F8F /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
+				CLANG_CXX_LANGUAGE_STANDARD = "gnu++17";
+				CLANG_CXX_LIBRARY = "libc++";
+				CLANG_ENABLE_OBJC_WEAK = NO;
+				CODE_SIGN_ENTITLEMENTS = Angela/Angela.entitlements;
+				CODE_SIGN_STYLE = Automatic;
+				INFOPLIST_FILE = Angela/Info.plist;
+				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
+				LD_RUNPATH_SEARCH_PATHS = "$(inherited) @executable_path/Frameworks";
+				PRODUCT_BUNDLE_IDENTIFIER = com.bo.angela;
+				PRODUCT_NAME = Angela;
+				SDKROOT = iphoneos;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = 1;
+			};
+			name = Debug;
+		};
+		792107BD50CDD6723914F6279DDCF72C /* Release */ = {
 			isa = XCBuildConfiguration;
 			buildSettings = {
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
@@ -375,46 +456,6 @@
 				VALIDATE_PRODUCT = YES;
 			};
 			name = Release;
-		};
-		9F12DB7D044848193BE42E5469A7FC55 /* Debug */ = {
-			isa = XCBuildConfiguration;
-			buildSettings = {
-				BUNDLE_LOADER = "$(TEST_HOST)";
-				CLANG_CXX_LANGUAGE_STANDARD = "gnu++17";
-				CLANG_CXX_LIBRARY = "libc++";
-				CLANG_ENABLE_OBJC_WEAK = NO;
-				CODE_SIGN_STYLE = Automatic;
-				INFOPLIST_FILE = AngelaTests/Info.plist;
-				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
-				PRODUCT_BUNDLE_IDENTIFIER = com.bo.angela.tests;
-				PRODUCT_NAME = AngelaTests;
-				SDKROOT = iphoneos;
-				SWIFT_VERSION = 5.0;
-				TARGETED_DEVICE_FAMILY = 1;
-				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/Angela.app/$(BUNDLE_EXECUTABLE_FOLDER_PATH)/Angela";
-			};
-			name = Debug;
-		};
-		A1C1E2EA5BE75C74834C26AB60881409 /* Debug */ = {
-			isa = XCBuildConfiguration;
-			buildSettings = {
-				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
-				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
-				CLANG_CXX_LANGUAGE_STANDARD = "gnu++17";
-				CLANG_CXX_LIBRARY = "libc++";
-				CLANG_ENABLE_OBJC_WEAK = NO;
-				CODE_SIGN_ENTITLEMENTS = Angela/Angela.entitlements;
-				CODE_SIGN_STYLE = Automatic;
-				INFOPLIST_FILE = Angela/Info.plist;
-				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
-				LD_RUNPATH_SEARCH_PATHS = "$(inherited) @executable_path/Frameworks";
-				PRODUCT_BUNDLE_IDENTIFIER = com.bo.angela;
-				PRODUCT_NAME = Angela;
-				SDKROOT = iphoneos;
-				SWIFT_VERSION = 5.0;
-				TARGETED_DEVICE_FAMILY = 1;
-			};
-			name = Debug;
 		};
 		B34D051A9D3538A4271247E2FC1B5975 /* Debug */ = {
 			isa = XCBuildConfiguration;
@@ -477,7 +518,7 @@
 			};
 			name = Debug;
 		};
-		E69AF419671DF9921CAFEBF04AECA377 /* Release */ = {
+		B4E3A0E9BD58ABBDE5BBB921011EDB0D /* Debug */ = {
 			isa = XCBuildConfiguration;
 			buildSettings = {
 				BUNDLE_LOADER = "$(TEST_HOST)";
@@ -493,9 +534,8 @@
 				SWIFT_VERSION = 5.0;
 				TARGETED_DEVICE_FAMILY = 1;
 				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/Angela.app/$(BUNDLE_EXECUTABLE_FOLDER_PATH)/Angela";
-				VALIDATE_PRODUCT = YES;
 			};
-			name = Release;
+			name = Debug;
 		};
 /* End XCBuildConfiguration section */
 
@@ -509,20 +549,20 @@
 			defaultConfigurationIsVisible = 0;
 			defaultConfigurationName = Release;
 		};
-		BF8F6247A37782B46DE1552722E57B21 /* Build configuration list for PBXNativeTarget "AngelaTests" */ = {
+		624E877E7512220656121EFDA6C0D56A /* Build configuration list for PBXNativeTarget "AngelaTests" */ = {
 			isa = XCConfigurationList;
 			buildConfigurations = (
-				E69AF419671DF9921CAFEBF04AECA377 /* Release */,
-				9F12DB7D044848193BE42E5469A7FC55 /* Debug */,
+				268C199F82BE780CFBB1635984E9D90E /* Release */,
+				B4E3A0E9BD58ABBDE5BBB921011EDB0D /* Debug */,
 			);
 			defaultConfigurationIsVisible = 0;
 			defaultConfigurationName = Release;
 		};
-		E7B35A68B39687D362DA09D2097FB0C1 /* Build configuration list for PBXNativeTarget "Angela" */ = {
+		E48EEA7B6C3287DEAAB1E73474790311 /* Build configuration list for PBXNativeTarget "Angela" */ = {
 			isa = XCConfigurationList;
 			buildConfigurations = (
-				67B9B3ED1FF3430C6A22A66BAA7F4303 /* Release */,
-				A1C1E2EA5BE75C74834C26AB60881409 /* Debug */,
+				792107BD50CDD6723914F6279DDCF72C /* Release */,
+				2EACD7FFE708845BCAA615F360D21F8F /* Debug */,
 			);
 			defaultConfigurationIsVisible = 0;
 			defaultConfigurationName = Release;
