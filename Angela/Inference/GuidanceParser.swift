@@ -54,7 +54,9 @@ struct GuidanceParser: Sendable {
             throw ParserError.invalidPayload
         }
 
-        guard payload.subjectBBox.count == 4, payload.cropRect.count == 4 else {
+        guard payload.schemaVersion == 1,
+              payload.subjectBBox.count == 4,
+              payload.cropRect.count == 4 else {
             throw ParserError.invalidPayload
         }
 
@@ -119,11 +121,16 @@ struct GuidanceParser: Sendable {
     }
 
     private func rect(from values: [Double]) -> CGRect {
-        CGRect(
-            x: clamp(values[0], min: 0.0, max: 1.0),
-            y: clamp(values[1], min: 0.0, max: 1.0),
-            width: clamp(values[2], min: 0.0, max: 1.0),
-            height: clamp(values[3], min: 0.0, max: 1.0)
+        let x = clamp(values[0], min: 0.0, max: 1.0)
+        let y = clamp(values[1], min: 0.0, max: 1.0)
+        let width = clamp(values[2], min: 0.0, max: 1.0 - x)
+        let height = clamp(values[3], min: 0.0, max: 1.0 - y)
+
+        return CGRect(
+            x: x,
+            y: y,
+            width: width,
+            height: height
         )
     }
 
