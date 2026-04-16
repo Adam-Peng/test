@@ -1,0 +1,259 @@
+@preconcurrency import AVFoundation
+import Foundation
+
+enum CameraAccessState: Equatable, Sendable {
+    case notDetermined
+    case authorized
+    case denied
+    case restricted
+    case unavailable
+}
+
+final class CameraSessionController: NSObject, @unchecked Sendable {
+    var onAccessStateChange: ((CameraAccessState) -> Void)?
+    var onVideoFrame: ((CMSampleBuffer) -> Void)?
+
+    var previewSession: AVCaptureSession { session }
+
+    var accessState: CameraAccessState {
+        stateLock.withLock { _accessState }
+    }
+
+    var currentPosition: AVCaptureDevice.Position {
+        stateLock.withLock { _currentPosition }
+    }
+
+    private let sessionQueue = DispatchQueue(label: "com.bo.angela.camera.session")
+    private let stateLock = NSLock()
+    private let session = AVCaptureSession()
+    private let photoOutput = AVCapturePhotoOutput()
+    private let videoOutput = AVCaptureVideoDataOutput()
+    private var inFlightPhotoDelegate: PhotoCaptureDelegate?
+    private var _accessState: CameraAccessState = .notDetermined
+    private var _currentPosition: AVCaptureDevice.Position = .back
+
+    override init() {
+        super.init()
+        videoOutput.setSampleBufferDelegate(self, queue: sessionQueue)
+        videoOutput.alwaysDiscardsLateVideoFrames = true
+    }
+
+    func requestAccessAndStart() {
+        switch AVCaptureDevice.authorizationStatus(for: .video) {
+        case .authorized:
+            setAccessState(.authorized)
+            sessionQueue.async { [weak self] in
+                self?.configureAndStart()
+            }
+        case .notDetermined:
+            AVCaptureDevice.requestAccess(for: .video) { [weak self] granted in
+                guard let self else { return }
+                if granted {
+                    self.setAccessState(.authorized)
+                    self.sessionQueue.async { [weak self] in
+                        self?.configureAndStart()
+                    }
+                } else {
+                    self.setAccessState(.denied)
+                }
+            }
+        case .denied:
+            setAccessState(.denied)
+        case .restricted:
+            setAccessState(.restricted)
+        @unknown default:
+            setAccessState(.unavailable)
+        }
+    }
+
+    func switchCamera() {
+        let nextPosition: AVCaptureDevice.Position = stateLock.withLock {
+            let next: AVCaptureDevice.Position = (_currentPosition == .back) ? .front : .back
+            _currentPosition = next
+            return next
+        }
+
+        sessionQueue.async { [weak self] in
+            self?.reconfigureInput(position: nextPosition)
+        }
+    }
+
+    func capturePhoto(completion: @escaping @Sendable (Result<CapturedPhoto, Error>) -> Void) {
+        sessionQueue.async { [weak self] in
+            guard let self else {
+                return
+            }
+
+            guard self.inFlightPhotoDelegate == nil else {
+                return
+            }
+
+            let useHEVC = self.photoOutput.availablePhotoCodecTypes.contains(.hevc)
+            let settings: AVCapturePhotoSettings
+            let fileExtension: String
+
+            if useHEVC {
+                settings = AVCapturePhotoSettings(format: [AVVideoCodecKey: AVVideoCodecType.hevc])
+                fileExtension = "heic"
+            } else {
+                settings = AVCapturePhotoSettings()
+                fileExtension = "jpg"
+            }
+
+            let delegate = PhotoCaptureDelegate(
+                controller: self,
+                fileExtension: fileExtension,
+                completion: completion
+            )
+            self.inFlightPhotoDelegate = delegate
+            self.photoOutput.capturePhoto(with: settings, delegate: delegate)
+        }
+    }
+
+    private func configureAndStart() {
+        guard accessState == .authorized else {
+            return
+        }
+
+        sessionQueue.assertIsCurrent()
+
+        session.beginConfiguration()
+        defer { session.commitConfiguration() }
+
+        if !session.outputs.contains(where: { $0 === photoOutput }), session.canAddOutput(photoOutput) {
+            session.addOutput(photoOutput)
+        }
+
+        if !session.outputs.contains(where: { $0 === videoOutput }), session.canAddOutput(videoOutput) {
+            session.addOutput(videoOutput)
+        }
+
+        configureInput(position: currentPosition)
+
+        if !session.isRunning {
+            session.startRunning()
+        }
+    }
+
+    private func reconfigureInput(position: AVCaptureDevice.Position) {
+        sessionQueue.assertIsCurrent()
+
+        session.beginConfiguration()
+        defer { session.commitConfiguration() }
+
+        configureInput(position: position)
+    }
+
+    private func configureInput(position: AVCaptureDevice.Position) {
+        session.inputs.compactMap { $0 as? AVCaptureDeviceInput }.forEach { session.removeInput($0) }
+
+        let device = AVCaptureDevice.default(.builtInWideAngleCamera, for: .video, position: position)
+            ?? AVCaptureDevice.default(.builtInWideAngleCamera, for: .video, position: .back)
+
+        guard let device,
+              let input = try? AVCaptureDeviceInput(device: device),
+              session.canAddInput(input) else {
+            setAccessState(.unavailable)
+            return
+        }
+
+        session.addInput(input)
+
+        stateLock.withLock {
+            _currentPosition = device.position
+        }
+    }
+
+    private func setAccessState(_ newState: CameraAccessState) {
+        let shouldNotify = stateLock.withLock { () -> Bool in
+            guard _accessState != newState else {
+                return false
+            }
+
+            _accessState = newState
+            return true
+        }
+
+        guard shouldNotify else {
+            return
+        }
+
+        let callback = onAccessStateChange
+        Task { @MainActor in
+            callback?(newState)
+        }
+    }
+
+    fileprivate func clearInFlightPhotoDelegate() {
+        stateLock.withLock {
+            inFlightPhotoDelegate = nil
+        }
+    }
+}
+
+extension CameraSessionController: AVCaptureVideoDataOutputSampleBufferDelegate {
+    func captureOutput(_ output: AVCaptureOutput, didOutput sampleBuffer: CMSampleBuffer, from connection: AVCaptureConnection) {
+        onVideoFrame?(sampleBuffer)
+    }
+}
+
+private final class PhotoCaptureDelegate: NSObject, AVCapturePhotoCaptureDelegate {
+    private weak var controller: CameraSessionController?
+    private let fileExtension: String
+    private let completion: @Sendable (Result<CapturedPhoto, Error>) -> Void
+
+    init(
+        controller: CameraSessionController,
+        fileExtension: String,
+        completion: @escaping @Sendable (Result<CapturedPhoto, Error>) -> Void
+    ) {
+        self.controller = controller
+        self.fileExtension = fileExtension
+        self.completion = completion
+    }
+
+    func photoOutput(_ output: AVCapturePhotoOutput, didFinishProcessingPhoto photo: AVCapturePhoto, error: Error?) {
+        defer {
+            controller?.clearInFlightPhotoDelegate()
+        }
+
+        if let error {
+            completion(.failure(error))
+            return
+        }
+
+        guard let data = photo.fileDataRepresentation() else {
+            completion(.failure(PhotoCaptureError.missingPhotoData))
+            return
+        }
+
+        let url = FileManager.default.temporaryDirectory
+            .appendingPathComponent(UUID().uuidString)
+            .appendingPathExtension(fileExtension)
+
+        do {
+            try data.write(to: url, options: [.atomic])
+            completion(.success(CapturedPhoto(fileURL: url, createdAt: Date())))
+        } catch {
+            completion(.failure(error))
+        }
+    }
+}
+
+private enum PhotoCaptureError: Error {
+    case missingPhotoData
+}
+
+private extension NSLock {
+    func withLock<T>(_ body: () throws -> T) rethrows -> T {
+        lock()
+        defer { unlock() }
+        return try body()
+    }
+}
+
+private extension DispatchQueue {
+    func assertIsCurrent() {
+        dispatchPrecondition(condition: .onQueue(self))
+    }
+}
