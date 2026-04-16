@@ -1,0 +1,9 @@
+DerivedData/
+.build/
+build/
+*.xcworkspace/xcuserdata/
+*.xcodeproj/xcuserdata/
+*.xcuserstate
+*.dSYM
+*.ipa
+*.gguf
