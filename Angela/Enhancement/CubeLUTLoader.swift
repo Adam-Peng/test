@@ -24,6 +24,10 @@ struct CubeLUTLoader: Sendable {
                 continue
             }
 
+            if Self.metadataPrefixes.contains(where: { line.hasPrefix($0) }) {
+                continue
+            }
+
             if line.hasPrefix("LUT_3D_SIZE") {
                 let parts = line.split(whereSeparator: { $0.isWhitespace })
                 guard parts.count == 2, let parsed = Int(parts[1]) else {
@@ -61,4 +65,10 @@ struct CubeLUTLoader: Sendable {
         let data = rows.withUnsafeBufferPointer { Data(buffer: $0) }
         return CubeLUT(dimension: dimension, data: data)
     }
+
+    private static let metadataPrefixes = [
+        "DOMAIN_MIN",
+        "DOMAIN_MAX",
+        "LUT_3D_INPUT_RANGE"
+    ]
 }

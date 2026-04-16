@@ -24,9 +24,22 @@ final class EditRendererTests: XCTestCase {
 
     func testCubeLoaderParsesCubeRowsIntoRGBAFloatData() throws {
         let url = FileManager.default.temporaryDirectory.appendingPathComponent("identity-2.cube")
+        try identityCubeText.write(to: url, atomically: true, encoding: .utf8)
+
+        let cube = try CubeLUTLoader().loadCube(at: url)
+
+        XCTAssertEqual(cube.dimension, 2)
+        XCTAssertEqual(cube.data.count, 8 * 4 * MemoryLayout<Float>.size)
+    }
+
+    func testCubeLoaderIgnoresCommonMetadataHeaders() throws {
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent("identity-2-metadata.cube")
         try """
         TITLE "identity"
+        DOMAIN_MIN 0.0 0.0 0.0
+        DOMAIN_MAX 1.0 1.0 1.0
         LUT_3D_SIZE 2
+        LUT_3D_INPUT_RANGE 0.0 1.0
         0.0 0.0 0.0
         0.0 0.0 1.0
         0.0 1.0 0.0
@@ -63,7 +76,27 @@ final class EditRendererTests: XCTestCase {
         XCTAssertEqual(output.extent.height, 8)
     }
 
-    private func makeBundleWithNeutralCube() throws -> Bundle {
+    func testPartialLUTStrengthPreservesEarlierEdits() throws {
+        let bundle = try makeBundleWithNeutralCube(cubeText: blackCubeText)
+        let image = CIImage(color: CIColor(red: 0.25, green: 0.25, blue: 0.25)).cropped(to: CGRect(x: 0, y: 0, width: 1, height: 1))
+        let recipe = EditRecipe(
+            lutID: "neutral_clean",
+            lutStrength: 0.5,
+            exposureDelta: 1.0,
+            temperatureDelta: 0.0,
+            tintDelta: 0.0,
+            highlightsDelta: 0.0,
+            shadowsDelta: 0.0,
+            cropRect: CGRect(x: 0, y: 0, width: 1, height: 1)
+        )
+
+        let output = try EditRenderer(registry: .v1, bundle: bundle).renderPreview(image: image, recipe: recipe)
+        let red = try renderFirstPixelRed(output)
+
+        XCTAssertGreaterThan(red, 40)
+    }
+
+    private func makeBundleWithNeutralCube(cubeText: String? = nil) throws -> Bundle {
         let root = FileManager.default.temporaryDirectory.appendingPathComponent("AngelaEditRendererTests.bundle", isDirectory: true)
         try? FileManager.default.removeItem(at: root)
         try FileManager.default.createDirectory(at: root.appendingPathComponent("LUTs", isDirectory: true), withIntermediateDirectories: true)
@@ -79,8 +112,22 @@ final class EditRendererTests: XCTestCase {
         </dict>
         </plist>
         """.write(to: root.appendingPathComponent("Info.plist"), atomically: true, encoding: .utf8)
-        try identityCubeText.write(to: root.appendingPathComponent("LUTs/neutral_clean.cube"), atomically: true, encoding: .utf8)
+        try (cubeText ?? identityCubeText).write(to: root.appendingPathComponent("LUTs/neutral_clean.cube"), atomically: true, encoding: .utf8)
         return try XCTUnwrap(Bundle(url: root))
+    }
+
+    private func renderFirstPixelRed(_ image: CIImage) throws -> UInt8 {
+        let context = CIContext(options: [.workingColorSpace: NSNull(), .outputColorSpace: NSNull()])
+        var pixel = [UInt8](repeating: 0, count: 4)
+        context.render(
+            image,
+            toBitmap: &pixel,
+            rowBytes: 4,
+            bounds: CGRect(x: 0, y: 0, width: 1, height: 1),
+            format: .RGBA8,
+            colorSpace: CGColorSpaceCreateDeviceRGB()
+        )
+        return pixel[0]
     }
 
     private var identityCubeText: String {
@@ -95,6 +142,21 @@ final class EditRendererTests: XCTestCase {
         1.0 0.0 1.0
         1.0 1.0 0.0
         1.0 1.0 1.0
+        """
+    }
+
+    private var blackCubeText: String {
+        """
+        TITLE "black"
+        LUT_3D_SIZE 2
+        0.0 0.0 0.0
+        0.0 0.0 0.0
+        0.0 0.0 0.0
+        0.0 0.0 0.0
+        0.0 0.0 0.0
+        0.0 0.0 0.0
+        0.0 0.0 0.0
+        0.0 0.0 0.0
         """
     }
 }

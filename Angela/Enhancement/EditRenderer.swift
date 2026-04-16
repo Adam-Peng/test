@@ -24,12 +24,11 @@ final class EditRenderer: @unchecked Sendable {
     }
 
     func renderPreview(image: CIImage, recipe: EditRecipe) throws -> CIImage {
-        let original = image
         var output = image
         output = try applyExposure(output, delta: recipe.exposureDelta)
         output = try applyTemperatureAndTint(output, temperatureDelta: recipe.temperatureDelta, tintDelta: recipe.tintDelta)
         output = try applyHighlightShadow(output, highlightsDelta: recipe.highlightsDelta, shadowsDelta: recipe.shadowsDelta)
-        output = try applyLUT(output, original: original, recipe: recipe)
+        output = try applyLUT(output, recipe: recipe)
         output = crop(output, to: recipe.cropRect)
         return output
     }
@@ -60,7 +59,7 @@ final class EditRenderer: @unchecked Sendable {
         }
     }
 
-    private func applyLUT(_ image: CIImage, original: CIImage, recipe: EditRecipe) throws -> CIImage {
+    private func applyLUT(_ image: CIImage, recipe: EditRecipe) throws -> CIImage {
         let strength = min(max(recipe.lutStrength, 0.0), 1.0)
         guard strength > 0 else {
             return image
@@ -85,7 +84,7 @@ final class EditRenderer: @unchecked Sendable {
             return lutImage
         }
 
-        return try applyFilter("CIBlendWithAlphaMask", to: original, foreground: lutImage, alpha: strength)
+        return try applyFilter("CIBlendWithAlphaMask", to: image, foreground: lutImage, alpha: strength)
     }
 
     private func crop(_ image: CIImage, to normalizedRect: CGRect) -> CIImage {
