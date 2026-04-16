@@ -14,7 +14,7 @@
             buildForAnalyzing = "YES">
             <BuildableReference
                BuildableIdentifier = "primary"
-               BlueprintIdentifier = "B3C535C34490499C28BE2FA27003F09B"
+               BlueprintIdentifier = "7D28B3B3EF7CBD6D19FC726E18B3B855"
                BuildableName = "Angela.app"
                BlueprintName = "Angela"
                ReferencedContainer = "container:Angela.xcodeproj">
@@ -30,7 +30,7 @@
       <MacroExpansion>
          <BuildableReference
             BuildableIdentifier = "primary"
-            BlueprintIdentifier = "B3C535C34490499C28BE2FA27003F09B"
+            BlueprintIdentifier = "7D28B3B3EF7CBD6D19FC726E18B3B855"
             BuildableName = "Angela.app"
             BlueprintName = "Angela"
             ReferencedContainer = "container:Angela.xcodeproj">
@@ -41,7 +41,7 @@
             skipped = "NO">
             <BuildableReference
                BuildableIdentifier = "primary"
-               BlueprintIdentifier = "564C77647BB16F35F6B8118BBCD0E2D8"
+               BlueprintIdentifier = "D6B3E836533129B9C2AF80FC652ED84F"
                BuildableName = "AngelaTests.xctest"
                BlueprintName = "AngelaTests"
                ReferencedContainer = "container:Angela.xcodeproj">
@@ -63,7 +63,7 @@
          runnableDebuggingMode = "0">
          <BuildableReference
             BuildableIdentifier = "primary"
-            BlueprintIdentifier = "B3C535C34490499C28BE2FA27003F09B"
+            BlueprintIdentifier = "7D28B3B3EF7CBD6D19FC726E18B3B855"
             BuildableName = "Angela.app"
             BlueprintName = "Angela"
             ReferencedContainer = "container:Angela.xcodeproj">
@@ -80,7 +80,7 @@
          runnableDebuggingMode = "0">
          <BuildableReference
             BuildableIdentifier = "primary"
-            BlueprintIdentifier = "B3C535C34490499C28BE2FA27003F09B"
+            BlueprintIdentifier = "7D28B3B3EF7CBD6D19FC726E18B3B855"
             BuildableName = "Angela.app"
             BlueprintName = "Angela"
             ReferencedContainer = "container:Angela.xcodeproj">

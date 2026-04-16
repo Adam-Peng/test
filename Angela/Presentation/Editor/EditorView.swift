@@ -1,30 +1,51 @@
 import SwiftUI
 
 struct EditorView: View {
-    let recipe: EditRecipe
-    let onSave: () -> Void
+    @StateObject var viewModel: EditorViewModel
+    let onSave: (EditRecipe) -> Void
 
     var body: some View {
         VStack(spacing: 16) {
-            Text("Review")
-                .font(.headline)
+            Rectangle()
+                .fill(.black.opacity(0.08))
+                .overlay(cropOverlay)
+                .aspectRatio(4.0 / 3.0, contentMode: .fit)
 
-            HStack {
-                Text("LUT")
-                Spacer()
-                Text(recipe.lutID)
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack {
+                    ForEach(viewModel.registry.ids, id: \.self) { id in
+                        Button(id) {
+                            viewModel.setLUT(id)
+                        }
+                        .buttonStyle(.bordered)
+                    }
+                }
             }
 
-            Slider(value: .constant(recipe.exposureDelta), in: -1 ... 1) {
+            Slider(value: Binding(get: { viewModel.recipe.exposureDelta }, set: viewModel.setExposure), in: -1 ... 1) {
                 Text("Exposure")
             }
 
-            Slider(value: .constant(recipe.temperatureDelta), in: -1 ... 1) {
+            Slider(value: Binding(get: { viewModel.recipe.temperatureDelta }, set: viewModel.setTemperature), in: -1 ... 1) {
                 Text("Temperature")
             }
 
-            Button("Save Edited Photo", action: onSave)
+            Button("Save Edited Photo") {
+                onSave(viewModel.recipe)
+            }
+            .buttonStyle(.borderedProminent)
         }
         .padding()
+    }
+
+    private var cropOverlay: some View {
+        GeometryReader { proxy in
+            let rect = viewModel.recipe.cropRect
+
+            Rectangle()
+                .stroke(.yellow, lineWidth: 2)
+                .frame(width: proxy.size.width * rect.width, height: proxy.size.height * rect.height)
+                .position(x: proxy.size.width * rect.midX, y: proxy.size.height * rect.midY)
+        }
     }
 }
