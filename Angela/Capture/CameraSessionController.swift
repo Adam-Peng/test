@@ -10,8 +10,8 @@ enum CameraAccessState: Equatable, Sendable {
 }
 
 final class CameraSessionController: NSObject, @unchecked Sendable {
-    var onAccessStateChange: ((CameraAccessState) -> Void)?
-    var onVideoFrame: ((CMSampleBuffer) -> Void)?
+    var onAccessStateChange: (@MainActor @Sendable (CameraAccessState) -> Void)?
+    var onVideoFrame: (@Sendable (CMSampleBuffer) -> Void)?
 
     var previewSession: AVCaptureSession { session }
 
@@ -34,6 +34,7 @@ final class CameraSessionController: NSObject, @unchecked Sendable {
 
     override init() {
         super.init()
+        session.sessionPreset = .photo
         videoOutput.setSampleBufferDelegate(self, queue: sessionQueue)
         videoOutput.alwaysDiscardsLateVideoFrames = true
     }
@@ -119,6 +120,7 @@ final class CameraSessionController: NSObject, @unchecked Sendable {
 
         session.beginConfiguration()
         defer { session.commitConfiguration() }
+        session.sessionPreset = .photo
 
         if !session.outputs.contains(where: { $0 === photoOutput }), session.canAddOutput(photoOutput) {
             session.addOutput(photoOutput)
@@ -185,8 +187,8 @@ final class CameraSessionController: NSObject, @unchecked Sendable {
     }
 
     fileprivate func clearInFlightPhotoDelegate() {
-        stateLock.withLock {
-            inFlightPhotoDelegate = nil
+        sessionQueue.async { [weak self] in
+            self?.inFlightPhotoDelegate = nil
         }
     }
 }
