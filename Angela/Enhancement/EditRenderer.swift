@@ -24,11 +24,12 @@ final class EditRenderer: @unchecked Sendable {
     }
 
     func renderPreview(image: CIImage, recipe: EditRecipe) throws -> CIImage {
+        let original = image
         var output = image
         output = try applyExposure(output, delta: recipe.exposureDelta)
         output = try applyTemperatureAndTint(output, temperatureDelta: recipe.temperatureDelta, tintDelta: recipe.tintDelta)
         output = try applyHighlightShadow(output, highlightsDelta: recipe.highlightsDelta, shadowsDelta: recipe.shadowsDelta)
-        output = try applyLUT(output, recipe: recipe)
+        output = try applyLUT(output, original: original, recipe: recipe)
         output = crop(output, to: recipe.cropRect)
         return output
     }
@@ -36,7 +37,7 @@ final class EditRenderer: @unchecked Sendable {
     private func applyExposure(_ image: CIImage, delta: Double) throws -> CIImage {
         try applyFilter("CIExposureAdjust", to: image) { filter in
             filter.setValue(image, forKey: kCIInputImageKey)
-            filter.setValue(delta, forKey: "inputEV")
+            filter.setValue(min(max(delta, -1.0), 1.0), forKey: kCIInputEVKey)
         }
     }
 
@@ -45,7 +46,7 @@ final class EditRenderer: @unchecked Sendable {
             filter.setValue(image, forKey: kCIInputImageKey)
             filter.setValue(CIVector(x: 6500, y: 0), forKey: "inputNeutral")
             filter.setValue(
-                CIVector(x: 6500 + (temperatureDelta * 500.0), y: tintDelta * 50.0),
+                CIVector(x: 6500 + (temperatureDelta * 1000.0), y: tintDelta * 100.0),
                 forKey: "inputTargetNeutral"
             )
         }
@@ -54,12 +55,12 @@ final class EditRenderer: @unchecked Sendable {
     private func applyHighlightShadow(_ image: CIImage, highlightsDelta: Double, shadowsDelta: Double) throws -> CIImage {
         try applyFilter("CIHighlightShadowAdjust", to: image) { filter in
             filter.setValue(image, forKey: kCIInputImageKey)
-            filter.setValue(abs(highlightsDelta), forKey: "inputHighlightAmount")
-            filter.setValue(abs(shadowsDelta), forKey: "inputShadowAmount")
+            filter.setValue(highlightsDelta, forKey: "inputHighlightAmount")
+            filter.setValue(shadowsDelta, forKey: "inputShadowAmount")
         }
     }
 
-    private func applyLUT(_ image: CIImage, recipe: EditRecipe) throws -> CIImage {
+    private func applyLUT(_ image: CIImage, original: CIImage, recipe: EditRecipe) throws -> CIImage {
         let strength = min(max(recipe.lutStrength, 0.0), 1.0)
         guard strength > 0 else {
             return image
@@ -68,7 +69,7 @@ final class EditRenderer: @unchecked Sendable {
         let profile = registry.resolve(recipe.lutID)
         let resourceName = (profile.filename as NSString).deletingPathExtension
         let resourceExtension = (profile.filename as NSString).pathExtension
-        guard let url = bundle.url(forResource: resourceName, withExtension: resourceExtension) else {
+        guard let url = bundle.url(forResource: resourceName, withExtension: resourceExtension, subdirectory: "LUTs") else {
             throw RenderError.missingLUTResource(profile.filename)
         }
 
@@ -77,14 +78,14 @@ final class EditRenderer: @unchecked Sendable {
             filter.setValue(image, forKey: kCIInputImageKey)
             filter.setValue(cube.data, forKey: "inputCubeData")
             filter.setValue(cube.dimension, forKey: "inputCubeDimension")
-            filter.setValue(CGColorSpaceCreateDeviceRGB(), forKey: "inputColorSpace")
+            filter.setValue(CGColorSpace(name: CGColorSpace.sRGB)!, forKey: "inputColorSpace")
         }
 
         guard strength < 1 else {
             return lutImage
         }
 
-        return try applyFilter("CIBlendWithAlphaMask", to: image, foreground: lutImage, alpha: strength)
+        return try applyFilter("CIBlendWithAlphaMask", to: original, foreground: lutImage, alpha: strength)
     }
 
     private func crop(_ image: CIImage, to normalizedRect: CGRect) -> CIImage {
@@ -116,7 +117,7 @@ final class EditRenderer: @unchecked Sendable {
             filter.setValue(background, forKey: kCIInputBackgroundImageKey)
             filter.setValue(foreground, forKey: kCIInputImageKey)
             filter.setValue(
-                CIImage(color: CIColor(red: alpha, green: alpha, blue: alpha, alpha: alpha)).cropped(to: background.extent),
+                CIImage(color: CIColor(red: 1, green: 1, blue: 1, alpha: alpha)).cropped(to: background.extent),
                 forKey: kCIInputMaskImageKey
             )
         }
