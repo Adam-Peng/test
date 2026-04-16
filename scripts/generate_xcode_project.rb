@@ -14,7 +14,7 @@ project.root_object.attributes["LastSwiftUpdateCheck"] = "1600"
 project.root_object.attributes["LastUpgradeCheck"] = "1600"
 
 common_settings = {
-  "IPHONEOS_DEPLOYMENT_TARGET" => "17.0",
+  "IPHONEOS_DEPLOYMENT_TARGET" => "26.2",
   "SWIFT_VERSION" => "5.0",
   "TARGETED_DEVICE_FAMILY" => "1",
   "CODE_SIGN_STYLE" => "Automatic",
@@ -22,8 +22,8 @@ common_settings = {
   "CLANG_CXX_LIBRARY" => "libc++"
 }
 
-app_target = project.new_target(:application, "Angela", :ios, "17.0")
-test_target = project.new_target(:unit_test_bundle, "AngelaTests", :ios, "17.0")
+app_target = project.new_target(:application, "Angela", :ios, "26.2")
+test_target = project.new_target(:unit_test_bundle, "AngelaTests", :ios, "26.2")
 test_target.add_dependency(app_target)
 
 def apply_settings(target, settings)

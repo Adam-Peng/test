@@ -25,6 +25,7 @@ typedef NS_ENUM(NSInteger, AngelaLlamaMtmdRuntimeErrorCode) {
     AngelaLlamaMtmdRuntimeErrorCodePromptEvalFailed = 8,
     AngelaLlamaMtmdRuntimeErrorCodeDecodeFailed = 9,
     AngelaLlamaMtmdRuntimeErrorCodeModelNotLoaded = 10,
+    AngelaLlamaMtmdRuntimeErrorCodeSamplerInitFailed = 11,
 };
 
 namespace {
@@ -192,6 +193,7 @@ void PopulateSingleTokenBatch(llama_batch & batch, llama_token token, llama_pos 
         if (error != nullptr) {
             *error = MakeRuntimeError(AngelaLlamaMtmdRuntimeErrorCodeContextInitFailed, @"无法创建 llama 上下文。");
         }
+        [self resetState];
         return NO;
     }
 
@@ -207,6 +209,7 @@ void PopulateSingleTokenBatch(llama_batch & batch, llama_token token, llama_pos 
         if (error != nullptr) {
             *error = MakeRuntimeError(AngelaLlamaMtmdRuntimeErrorCodeVisionInitFailed, @"无法加载 mmproj 文件。");
         }
+        [self resetState];
         return NO;
     }
 
@@ -214,12 +217,20 @@ void PopulateSingleTokenBatch(llama_batch & batch, llama_token token, llama_pos 
         if (error != nullptr) {
             *error = MakeRuntimeError(AngelaLlamaMtmdRuntimeErrorCodeVisionUnsupported, @"当前模型不支持视觉输入。");
         }
+        [self resetState];
         return NO;
     }
 
     _vocab = llama_model_get_vocab(_model);
 
     auto * samplerChain = llama_sampler_chain_init(llama_sampler_chain_default_params());
+    if (samplerChain == nullptr) {
+        if (error != nullptr) {
+            *error = MakeRuntimeError(AngelaLlamaMtmdRuntimeErrorCodeSamplerInitFailed, @"无法创建采样器。");
+        }
+        [self resetState];
+        return NO;
+    }
     llama_sampler_chain_add(samplerChain, llama_sampler_init_penalties(
         /* last_n       */ 64,
         /* repeat       */ 1.3f,
@@ -230,7 +241,7 @@ void PopulateSingleTokenBatch(llama_batch & batch, llama_token token, llama_pos 
     _sampler = samplerChain;
 
     NSLog(@"[AngelaRuntime] loadModel finished sampler=%@", _sampler != nullptr ? @"ready" : @"null");
-    return _sampler != nullptr;
+    return YES;
 }
 
 - (NSString *)runImageInferenceAtPath:(NSString *)imagePath
