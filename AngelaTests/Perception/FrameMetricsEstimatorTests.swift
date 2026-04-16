@@ -9,18 +9,22 @@ final class FrameMetricsEstimatorTests: XCTestCase {
 
         XCTAssertEqual(metrics.histogram16.count, 16)
         XCTAssertEqual(metrics.rollDegrees, 3)
-        XCTAssertGreaterThan(metrics.highlightRatio, 0)
-        XCTAssertGreaterThan(metrics.shadowRatio, 0)
-        XCTAssertGreaterThan(metrics.averageLuma, 0)
-        XCTAssertLessThan(metrics.averageLuma, 1)
+        XCTAssertEqual(metrics.highlightRatio, 0.25, accuracy: 0.0001)
+        XCTAssertEqual(metrics.shadowRatio, 0.5, accuracy: 0.0001)
+        XCTAssertEqual(metrics.averageLuma, 0.3212, accuracy: 0.0001)
+        XCTAssertEqual(metrics.contrastScore, 0.31685, accuracy: 0.0001)
+        XCTAssertEqual(metrics.histogram16[0], 0.25, accuracy: 0.0001)
+        XCTAssertEqual(metrics.histogram16[1], 0.25, accuracy: 0.0001)
+        XCTAssertEqual(metrics.histogram16[3], 0.25, accuracy: 0.0001)
+        XCTAssertEqual(metrics.histogram16[15], 0.25, accuracy: 0.0001)
     }
 
     private func makeTestImage() throws -> CGImage {
         let bytes: [UInt8] = [
             0, 0, 0, 255,
             255, 255, 255, 255,
-            128, 128, 128, 255,
-            64, 64, 64, 255
+            255, 0, 0, 255,
+            0, 0, 255, 255
         ]
         let provider = CGDataProvider(data: Data(bytes) as CFData)!
         return CGImage(

@@ -3,12 +3,17 @@ import Foundation
 
 struct FrameMetricsEstimator: Sendable {
     enum EstimatorError: Error {
+        case invalidImageDimensions
         case contextCreationFailed
     }
 
     func estimate(cgImage: CGImage, rollDegrees: Double) throws -> FrameMetrics {
         let width = cgImage.width
         let height = cgImage.height
+        guard width > 0, height > 0 else {
+            throw EstimatorError.invalidImageDimensions
+        }
+
         var pixels = [UInt8](repeating: 0, count: width * height * 4)
 
         guard let context = CGContext(

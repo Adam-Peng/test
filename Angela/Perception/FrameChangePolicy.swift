@@ -12,6 +12,7 @@ struct FrameChangePolicy: Equatable, Sendable {
     let averageLumaDeltaThreshold: Double
     let rollDeltaThreshold: Double
     let maxAge: TimeInterval
+    private static let expectedHistogramBinCount = 16
 
     static let v1 = FrameChangePolicy(
         histogramDistanceThreshold: 0.12,
@@ -34,6 +35,11 @@ struct FrameChangePolicy: Equatable, Sendable {
         }
 
         if abs(current.rollDegrees - previous.rollDegrees) >= rollDeltaThreshold {
+            return true
+        }
+
+        guard current.histogram16.count == Self.expectedHistogramBinCount,
+              previous.histogram16.count == Self.expectedHistogramBinCount else {
             return true
         }
 
