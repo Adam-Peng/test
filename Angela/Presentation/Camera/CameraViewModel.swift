@@ -92,7 +92,8 @@ final class CameraViewModel: ObservableObject {
             metricsEstimator: FrameMetricsEstimator(),
             coordinator: FrameAnalysisCoordinator(config: environment.runtimeConfig),
             pipeline: pipeline,
-            temporaryImageStore: temporaryImageStore
+            temporaryImageStore: temporaryImageStore,
+            diagnosticsCenter: environment.diagnosticsCenter
         )
     }
 
