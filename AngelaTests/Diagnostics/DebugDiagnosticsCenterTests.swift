@@ -2,6 +2,20 @@ import XCTest
 @testable import Angela
 
 final class DebugDiagnosticsCenterTests: XCTestCase {
+    func testFrameReceivedUpdatesSnapshotWithoutAddingAnEvent() async {
+        let center = DebugDiagnosticsCenter(now: {
+            Date(timeIntervalSinceReferenceDate: 400)
+        })
+
+        await center.updateFrameReceived(timestamp: Date(timeIntervalSinceReferenceDate: 401))
+
+        let snapshot = await center.snapshotValue()
+        let events = await center.eventsSnapshot()
+
+        XCTAssertEqual(snapshot.lastFrameReceivedAt, Date(timeIntervalSinceReferenceDate: 401))
+        XCTAssertTrue(events.isEmpty)
+    }
+
     func testReportIncludesStructuredSnapshotAndRecentEvents() async {
         let center = DebugDiagnosticsCenter(maxEvents: 3, now: {
             Date(timeIntervalSinceReferenceDate: 100)
@@ -190,5 +204,27 @@ final class DebugDiagnosticsCenterTests: XCTestCase {
 
         let report = await center.makeReport()
         XCTAssertTrue(report.contains("latestHistogramCSV: <invalid-count:15>"))
+    }
+
+    func testFrameReceivedSnapshotAdvancesWithoutAcceptance() async {
+        let center = DebugDiagnosticsCenter(now: {
+            Date(timeIntervalSinceReferenceDate: 400)
+        })
+
+        let receivedAt = Date(timeIntervalSinceReferenceDate: 401)
+        let droppedAt = Date(timeIntervalSinceReferenceDate: 402)
+
+        await center.updateFrameReceived(timestamp: receivedAt)
+        await center.updateFrameDrop(timestamp: droppedAt, reason: "intervalTooShort")
+
+        let snapshot = await center.snapshotValue()
+        XCTAssertEqual(snapshot.lastFrameReceivedAt, receivedAt)
+        XCTAssertEqual(snapshot.lastFrameDroppedAt, droppedAt)
+        XCTAssertEqual(snapshot.lastThrottleReason, "intervalTooShort")
+
+        let events = await center.eventsSnapshot()
+        XCTAssertEqual(events.count, 1)
+        XCTAssertEqual(events[0].name, "frame_dropped")
+        XCTAssertEqual(events[0].timestamp, droppedAt)
     }
 }

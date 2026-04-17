@@ -41,17 +41,18 @@ final class LiveCameraAnalysisService: @unchecked Sendable {
     }
 
     func handle(sampleBuffer: CMSampleBuffer, orientation: CameraOrientation) {
-        let timestamp = Date()
+        let entryTimestamp = Date()
         let thermalState = ProcessInfo.processInfo.thermalState
         let lowPowerMode = ProcessInfo.processInfo.isLowPowerModeEnabled
         let bufferedSample = UncheckedSampleBuffer(value: sampleBuffer)
+        let diagnosticsCenter = self.diagnosticsCenter
 
-        Task { [weak self] in
+        Task { [weak self, diagnosticsCenter, entryTimestamp, thermalState, lowPowerMode, orientation, bufferedSample] in
             guard let self else {
                 return
             }
 
-            await self.diagnosticsCenter.recordEvent(
+            await diagnosticsCenter.recordEvent(
                 subsystem: "frame",
                 name: "frame_received",
                 status: .info,
@@ -60,32 +61,33 @@ final class LiveCameraAnalysisService: @unchecked Sendable {
                     "thermalState": String(describing: thermalState),
                     "lowPowerMode": String(lowPowerMode)
                 ],
-                timestamp: timestamp
+                timestamp: entryTimestamp
             )
-            await self.diagnosticsCenter.updateThermalState(thermalState, lowPowerMode: lowPowerMode)
+            await diagnosticsCenter.updateFrameReceived(timestamp: entryTimestamp)
+            await diagnosticsCenter.updateThermalState(thermalState, lowPowerMode: lowPowerMode)
 
             let processingDecision = await self.coordinator.processingDecision(
-                at: timestamp,
+                at: entryTimestamp,
                 thermalState: thermalState,
                 lowPowerMode: lowPowerMode
             )
 
             guard processingDecision == .accepted else {
-                await self.diagnosticsCenter.updateFrameDrop(
-                    timestamp: timestamp,
-                    reason: self.skipReasonString(for: processingDecision)
+                let reason = self.skipReasonString(for: processingDecision)
+                await diagnosticsCenter.updateFrameDrop(
+                    timestamp: entryTimestamp,
+                    reason: reason
                 )
                 return
             }
 
-            await self.diagnosticsCenter.updateFrameAccepted(timestamp: timestamp)
-            let diagnosticsCenter = self.diagnosticsCenter
+            await diagnosticsCenter.updateFrameAccepted(timestamp: entryTimestamp)
 
             self.queue.async { [weak self, bufferedSample] in
                 guard let self,
                       let pixelBuffer = CMSampleBufferGetImageBuffer(bufferedSample.value) else {
                     let failureAt = Date()
-                    let imagePrepareMilliseconds = Self.elapsedMilliseconds(from: timestamp, to: failureAt)
+                    let imagePrepareMilliseconds = Self.elapsedMilliseconds(from: entryTimestamp, to: failureAt)
                     Task { [diagnosticsCenter] in
                         await diagnosticsCenter.recordEvent(
                             subsystem: "metrics",
@@ -147,7 +149,7 @@ final class LiveCameraAnalysisService: @unchecked Sendable {
                     let metricsImagePrepareMilliseconds = Self.elapsedMilliseconds(from: prepStartedAt, to: metricsCompletedAt)
                     let longEdge = thermalState == .serious ? self.config.seriousThermalImageLongEdge : self.config.liveImageLongEdge
                     let snapshot = FrameChangeSnapshot(
-                        timestamp: timestamp,
+                        timestamp: entryTimestamp,
                         averageLuma: metrics.averageLuma,
                         histogram16: metrics.histogram16,
                         rollDegrees: metrics.rollDegrees
@@ -215,17 +217,19 @@ final class LiveCameraAnalysisService: @unchecked Sendable {
                         )
 
                         guard acceptanceOutcome == .accepted else {
+                            let reason = self.skipReasonString(for: acceptanceOutcome)
+                            let dropTimestamp = Date()
                             await self.temporaryImageStore.remove(exported.url)
                             await self.diagnosticsCenter.updateFrameDrop(
-                                timestamp: Date(),
-                                reason: self.skipReasonString(for: acceptanceOutcome)
+                                timestamp: dropTimestamp,
+                                reason: reason
                             )
                             return
                         }
 
                         let input = FrameAnalysisInput(
                             frameID: UUID(),
-                            timestamp: timestamp,
+                            timestamp: entryTimestamp,
                             orientation: orientation,
                             mode: .live,
                             imageFileURL: exported.url,

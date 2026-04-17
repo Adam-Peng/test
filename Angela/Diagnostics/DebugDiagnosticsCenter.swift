@@ -78,6 +78,10 @@ actor DebugDiagnosticsCenter {
         )
     }
 
+    func updateFrameReceived(timestamp: Date) {
+        snapshot.lastFrameReceivedAt = timestamp
+    }
+
     func updateFrameAccepted(timestamp: Date) {
         snapshot.lastFrameReceivedAt = timestamp
         snapshot.lastFrameProcessedAt = timestamp
