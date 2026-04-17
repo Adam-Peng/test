@@ -107,6 +107,7 @@ final class DebugDiagnosticsCenterTests: XCTestCase {
         XCTAssertEqual(events[2].timestamp, Date(timeIntervalSinceReferenceDate: 103))
         XCTAssertEqual(events[2].durationMilliseconds, 241)
         XCTAssertEqual(events[2].name, "render_completed")
+        XCTAssertEqual(events[2].details["outputURL"], "/tmp/rendered.jpg")
 
         let report = await center.makeReport()
 
@@ -140,6 +141,7 @@ final class DebugDiagnosticsCenterTests: XCTestCase {
         XCTAssertTrue(report.contains("## Events"))
         XCTAssertTrue(report.contains("/tmp/rendered.jpg"))
         XCTAssertTrue(report.contains("render_completed"))
+        XCTAssertTrue(report.contains("timestamp: 103 | subsystem: save | name: render_completed | status: success | durationMilliseconds: 241 | details: outputURL=/tmp/rendered.jpg"))
     }
 
     func testClearSessionLogPreservesSnapshotAndCapsEvents() async {
@@ -167,5 +169,26 @@ final class DebugDiagnosticsCenterTests: XCTestCase {
         XCTAssertTrue(eventsAfterClear.isEmpty)
         XCTAssertEqual(snapshot.thermalState, "serious")
         XCTAssertEqual(snapshot.lowPowerMode, true)
+    }
+
+    func testInvalidHistogramCountIsMarkedExplicitly() async {
+        let center = DebugDiagnosticsCenter(now: {
+            Date(timeIntervalSinceReferenceDate: 300)
+        })
+
+        await center.updateLatestMetrics(
+            averageLuma: 0.5,
+            highlightRatio: 0.1,
+            shadowRatio: 0.2,
+            contrastScore: 0.3,
+            rollDegrees: 0.4,
+            histogram16: Array(repeating: 1.0, count: 15)
+        )
+
+        let snapshot = await center.snapshotValue()
+        XCTAssertEqual(snapshot.latestHistogramCSV, "<invalid-count:15>")
+
+        let report = await center.makeReport()
+        XCTAssertTrue(report.contains("latestHistogramCSV: <invalid-count:15>"))
     }
 }

@@ -133,7 +133,7 @@ actor DebugDiagnosticsCenter {
             "contrastScore": String(contrastScore),
             "rollDegrees": String(rollDegrees)
         ]
-        snapshot.latestHistogramCSV = histogram16.map { String($0) }.joined(separator: ",")
+        snapshot.latestHistogramCSV = histogramCSV(histogram16)
     }
 
     func updateLatestInferenceDiagnostics(_ diagnostics: InferenceDiagnostics) {
@@ -305,6 +305,14 @@ actor DebugDiagnosticsCenter {
             "\(key)=\(values[key] ?? "")"
         }
         .joined(separator: ", ")
+    }
+
+    private func histogramCSV(_ histogram16: [Double]) -> String {
+        guard histogram16.count == 16 else {
+            return "<invalid-count:\(histogram16.count)>"
+        }
+
+        return histogram16.map { String($0) }.joined(separator: ",")
     }
 
     private func formatDate(_ date: Date?) -> String {
