@@ -1,7 +1,14 @@
 import Foundation
 
 actor LiveGuidancePipeline {
-    typealias InferenceCall = @Sendable (URL, String, Int) async throws -> String
+    struct AnalysisResult: Sendable {
+        let guidance: PhotoGuidanceResult?
+        let generatedTokens: Int
+        let failureReason: String?
+        let rawResponses: [String]
+    }
+
+    typealias InferenceCall = @Sendable (URL, String, Int) async throws -> VisionInferenceResult
 
     private let config: RuntimeConfig
     private let promptBuilder: GuidancePromptBuilder
@@ -28,7 +35,7 @@ actor LiveGuidancePipeline {
         latestAcceptedFrameID = frameID
     }
 
-    func analyze(_ input: FrameAnalysisInput) async throws -> PhotoGuidanceResult? {
+    func analyze(_ input: FrameAnalysisInput) async throws -> AnalysisResult {
         do {
             let result = try await analyzeWithoutCleanup(input)
             await cleanup(input)
@@ -39,40 +46,69 @@ actor LiveGuidancePipeline {
         }
     }
 
-    private func analyzeWithoutCleanup(_ input: FrameAnalysisInput) async throws -> PhotoGuidanceResult? {
+    private func analyzeWithoutCleanup(_ input: FrameAnalysisInput) async throws -> AnalysisResult {
         // Retry correctness depends on AngelaLlamaMtmdRuntime clearing llama memory and resetting the sampler at the start of every runImageInference call.
         if latestAcceptedFrameID == nil {
             latestAcceptedFrameID = input.frameID
         }
 
         guard latestAcceptedFrameID == input.frameID else {
-            return nil
+            return AnalysisResult(guidance: nil, generatedTokens: 0, failureReason: nil, rawResponses: [])
         }
 
         let prompt = promptBuilder.buildPrompt(for: input)
         let firstBudget = input.mode == .live ? config.liveMaxTokens : config.postCaptureMaxTokens
         let retryBudget = input.mode == .live ? config.liveRetryMaxTokens : config.postCaptureRetryMaxTokens
-        let raw = try await infer(input.imageFileURL, prompt, firstBudget)
+        let firstRun = try await infer(input.imageFileURL, prompt, firstBudget)
 
         guard latestAcceptedFrameID == input.frameID else {
-            return nil
+            return AnalysisResult(guidance: nil, generatedTokens: 0, failureReason: nil, rawResponses: [firstRun.text])
         }
 
         do {
-            return try parser.parse(raw)
-        } catch is GuidanceParser.ParserError {
+            return AnalysisResult(
+                guidance: try parser.parse(firstRun.text),
+                generatedTokens: firstRun.generatedTokens,
+                failureReason: nil,
+                rawResponses: [firstRun.text]
+            )
+        } catch let error as GuidanceParser.ParserError {
             guard input.mode != .live || input.thermalCondition != .serious else {
-                return nil
+                return AnalysisResult(
+                    guidance: nil,
+                    generatedTokens: firstRun.generatedTokens,
+                    failureReason: String(describing: error),
+                    rawResponses: [firstRun.text]
+                )
             }
 
             let retryPrompt = prompt + "\nPrevious response was invalid. Return only the JSON object."
-            let retriedRaw = try await infer(input.imageFileURL, retryPrompt, retryBudget)
+            let retriedRun = try await infer(input.imageFileURL, retryPrompt, retryBudget)
 
             guard latestAcceptedFrameID == input.frameID else {
-                return nil
+                return AnalysisResult(
+                    guidance: nil,
+                    generatedTokens: firstRun.generatedTokens + retriedRun.generatedTokens,
+                    failureReason: nil,
+                    rawResponses: [firstRun.text, retriedRun.text]
+                )
             }
 
-            return try parser.parse(retriedRaw)
+            do {
+                return AnalysisResult(
+                    guidance: try parser.parse(retriedRun.text),
+                    generatedTokens: firstRun.generatedTokens + retriedRun.generatedTokens,
+                    failureReason: nil,
+                    rawResponses: [firstRun.text, retriedRun.text]
+                )
+            } catch let retryError as GuidanceParser.ParserError {
+                return AnalysisResult(
+                    guidance: nil,
+                    generatedTokens: firstRun.generatedTokens + retriedRun.generatedTokens,
+                    failureReason: String(describing: retryError),
+                    rawResponses: [firstRun.text, retriedRun.text]
+                )
+            }
         }
     }
 

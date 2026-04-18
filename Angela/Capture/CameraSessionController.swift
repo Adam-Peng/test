@@ -12,6 +12,7 @@ enum CameraAccessState: Equatable, Sendable {
 final class CameraSessionController: NSObject, @unchecked Sendable {
     var onAccessStateChange: (@MainActor @Sendable (CameraAccessState) -> Void)?
     var onVideoFrame: (@Sendable (CMSampleBuffer) -> Void)?
+    var onSessionEvent: (@MainActor @Sendable (String, [String: String]) -> Void)?
 
     var previewSession: AVCaptureSession { session }
 
@@ -42,6 +43,7 @@ final class CameraSessionController: NSObject, @unchecked Sendable {
     func requestAccessAndStart() {
         switch AVCaptureDevice.authorizationStatus(for: .video) {
         case .authorized:
+            emitSessionEvent("access_authorized", details: [:])
             setAccessState(.authorized)
             sessionQueue.async { [weak self] in
                 self?.configureAndStart()
@@ -50,19 +52,24 @@ final class CameraSessionController: NSObject, @unchecked Sendable {
             AVCaptureDevice.requestAccess(for: .video) { [weak self] granted in
                 guard let self else { return }
                 if granted {
+                    self.emitSessionEvent("access_authorized", details: [:])
                     self.setAccessState(.authorized)
                     self.sessionQueue.async { [weak self] in
                         self?.configureAndStart()
                     }
                 } else {
+                    self.emitSessionEvent("access_denied", details: [:])
                     self.setAccessState(.denied)
                 }
             }
         case .denied:
+            emitSessionEvent("access_denied", details: [:])
             setAccessState(.denied)
         case .restricted:
+            emitSessionEvent("access_restricted", details: [:])
             setAccessState(.restricted)
         @unknown default:
+            emitSessionEvent("access_unavailable", details: [:])
             setAccessState(.unavailable)
         }
     }
@@ -77,6 +84,9 @@ final class CameraSessionController: NSObject, @unchecked Sendable {
         sessionQueue.async { [weak self] in
             self?.reconfigureInput(position: nextPosition)
         }
+        emitSessionEvent("switch_camera_requested", details: [
+            "nextPosition": String(describing: nextPosition)
+        ])
     }
 
     func capturePhoto(completion: @escaping @Sendable (Result<CapturedPhoto, Error>) -> Void) {
@@ -86,6 +96,7 @@ final class CameraSessionController: NSObject, @unchecked Sendable {
             }
 
             guard self.inFlightPhotoDelegate == nil else {
+                self.emitSessionEvent("capture_rejected", details: ["reason": "inFlightPhotoDelegate"])
                 return
             }
 
@@ -101,6 +112,7 @@ final class CameraSessionController: NSObject, @unchecked Sendable {
                 fileExtension = "jpg"
             }
 
+            self.emitSessionEvent("capture_started", details: ["fileExtension": fileExtension])
             let delegate = PhotoCaptureDelegate(
                 controller: self,
                 fileExtension: fileExtension,
@@ -117,24 +129,43 @@ final class CameraSessionController: NSObject, @unchecked Sendable {
         }
 
         sessionQueue.assertIsCurrent()
+        emitSessionEvent("configure_started", details: [
+            "currentPosition": String(describing: currentPosition)
+        ])
 
-        session.beginConfiguration()
-        defer { session.commitConfiguration() }
-        session.sessionPreset = .photo
+        Self.performConfiguration(
+            beginConfiguration: { self.session.beginConfiguration() },
+            commitConfiguration: { self.session.commitConfiguration() },
+            isRunning: session.isRunning,
+            startRunning: { self.session.startRunning() }
+        ) {
+            self.session.sessionPreset = .photo
 
-        if !session.outputs.contains(where: { $0 === photoOutput }), session.canAddOutput(photoOutput) {
-            session.addOutput(photoOutput)
+            if !self.session.outputs.contains(where: { $0 === self.photoOutput }), self.session.canAddOutput(self.photoOutput) {
+                self.session.addOutput(self.photoOutput)
+            }
+
+            if !self.session.outputs.contains(where: { $0 === self.videoOutput }), self.session.canAddOutput(self.videoOutput) {
+                self.session.addOutput(self.videoOutput)
+            }
+
+            self.configureInput(position: self.currentPosition)
         }
 
-        if !session.outputs.contains(where: { $0 === videoOutput }), session.canAddOutput(videoOutput) {
-            session.addOutput(videoOutput)
+        let configuredAccessState = accessState
+        if configuredAccessState == .unavailable {
+            emitSessionEvent("configure_failed", details: [
+                "state": String(describing: configuredAccessState),
+                "currentPosition": String(describing: currentPosition)
+            ])
+            return
         }
 
-        configureInput(position: currentPosition)
-
-        if !session.isRunning {
-            session.startRunning()
-        }
+        emitSessionEvent("configure_completed", details: [
+            "state": session.isRunning ? "running" : "configured",
+            "isRunning": String(session.isRunning),
+            "currentPosition": String(describing: currentPosition)
+        ])
     }
 
     private func reconfigureInput(position: AVCaptureDevice.Position) {
@@ -191,6 +222,33 @@ final class CameraSessionController: NSObject, @unchecked Sendable {
             self?.inFlightPhotoDelegate = nil
         }
     }
+
+    fileprivate func emitSessionEvent(_ name: String, details: [String: String]) {
+        let callback = onSessionEvent
+        guard let callback else {
+            return
+        }
+
+        Task { @MainActor in
+            callback(name, details)
+        }
+    }
+
+    static func performConfiguration(
+        beginConfiguration: () -> Void,
+        commitConfiguration: () -> Void,
+        isRunning: Bool,
+        startRunning: () -> Void,
+        configure: () -> Void
+    ) {
+        beginConfiguration()
+        configure()
+        commitConfiguration()
+
+        if !isRunning {
+            startRunning()
+        }
+    }
 }
 
 extension CameraSessionController: AVCaptureVideoDataOutputSampleBufferDelegate {
@@ -235,8 +293,16 @@ private final class PhotoCaptureDelegate: NSObject, AVCapturePhotoCaptureDelegat
 
         do {
             try data.write(to: url, options: [.atomic])
+            controller?.emitSessionEvent("capture_completed", details: [
+                "photoURL": url.path,
+                "fileExtension": fileExtension
+            ])
             completion(.success(CapturedPhoto(fileURL: url, createdAt: Date())))
         } catch {
+            controller?.emitSessionEvent("capture_failed", details: [
+                "error": error.localizedDescription,
+                "fileExtension": fileExtension
+            ])
             completion(.failure(error))
         }
     }

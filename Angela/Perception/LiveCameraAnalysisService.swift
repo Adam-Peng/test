@@ -257,7 +257,7 @@ final class LiveCameraAnalysisService: @unchecked Sendable {
                         )
 
                         do {
-                            let guidance = try await self.pipeline.analyze(input)
+                            let analysis = try await self.pipeline.analyze(input)
                             let guidanceCompletedAt = Date()
                             let inferenceMilliseconds = Self.elapsedMilliseconds(
                                 from: guidanceStartedAt,
@@ -265,28 +265,41 @@ final class LiveCameraAnalysisService: @unchecked Sendable {
                             )
 
                             await self.coordinator.markInferenceFinished()
-                            await self.diagnosticsCenter.recordEvent(
-                                subsystem: "guidance",
-                                name: "guidance_completed",
-                                status: .success,
-                                details: [
-                                    "frameID": input.frameID.uuidString,
-                                    "published": guidance == nil ? "false" : "true"
-                                ],
-                                durationMilliseconds: inferenceMilliseconds,
-                                timestamp: guidanceCompletedAt
-                            )
+                            let latestInferenceOutput = Self.formatInferenceOutput(analysis.rawResponses)
+                            await self.diagnosticsCenter.updateLatestInferenceOutput(latestInferenceOutput)
                             await self.diagnosticsCenter.updateLatestInferenceDiagnostics(
                                 InferenceDiagnostics(
                                     modelLoaded: true,
                                     imagePrepareMilliseconds: imagePrepareMilliseconds,
                                     inferenceMilliseconds: inferenceMilliseconds,
-                                    generatedTokens: 0,
-                                    errorCode: nil
+                                    generatedTokens: analysis.generatedTokens,
+                                    errorCode: analysis.failureReason
                                 )
                             )
 
-                            guard let guidance else {
+                            let eventName = analysis.failureReason == nil ? "guidance_completed" : "guidance_failed"
+                            let eventStatus: DebugEvent.Status = analysis.failureReason == nil ? .success : .failure
+                            var eventDetails: [String: String] = [
+                                "frameID": input.frameID.uuidString,
+                                "published": analysis.guidance == nil ? "false" : "true",
+                                "generatedTokens": String(analysis.generatedTokens)
+                            ]
+                            if let failureReason = analysis.failureReason {
+                                eventDetails["reason"] = failureReason
+                            }
+                            if let latestInferenceOutput {
+                                eventDetails["rawOutput"] = latestInferenceOutput
+                            }
+                            await self.diagnosticsCenter.recordEvent(
+                                subsystem: "guidance",
+                                name: eventName,
+                                status: eventStatus,
+                                details: eventDetails,
+                                durationMilliseconds: inferenceMilliseconds,
+                                timestamp: guidanceCompletedAt
+                            )
+
+                            guard let guidance = analysis.guidance else {
                                 return
                             }
 
@@ -356,6 +369,18 @@ final class LiveCameraAnalysisService: @unchecked Sendable {
 
     private static func elapsedMilliseconds(from start: Date, to end: Date) -> Int {
         max(0, Int((end.timeIntervalSince(start) * 1000.0).rounded()))
+    }
+
+    private static func formatInferenceOutput(_ responses: [String]) -> String? {
+        guard !responses.isEmpty else {
+            return nil
+        }
+
+        return responses.enumerated()
+            .map { index, response in
+                "attempt\(index + 1): \(response)"
+            }
+            .joined(separator: "\n---\n")
     }
 
     private func skipReasonString(for decision: FrameAnalysisCoordinator.ThrottleOutcome) -> String {

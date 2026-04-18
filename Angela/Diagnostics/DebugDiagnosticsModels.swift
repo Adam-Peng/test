@@ -37,6 +37,7 @@ struct DebugSnapshot: Equatable, Sendable {
     var latestMetricsSummary: [String: String]
     var latestHistogramCSV: String?
     var latestInferenceDiagnostics: InferenceDiagnostics?
+    var latestInferenceOutput: String?
     var latestGuidanceSummary: [String: String]
     var latestCaptureURL: String?
     var latestEditorState: String?
@@ -62,6 +63,7 @@ struct DebugSnapshot: Equatable, Sendable {
         latestMetricsSummary: [:],
         latestHistogramCSV: nil,
         latestInferenceDiagnostics: nil,
+        latestInferenceOutput: nil,
         latestGuidanceSummary: [:],
         latestCaptureURL: nil,
         latestEditorState: nil,

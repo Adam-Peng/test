@@ -76,6 +76,26 @@ final class EditRendererTests: XCTestCase {
         XCTAssertEqual(output.extent.height, 8)
     }
 
+    func testRendererLoadsLUTFromBundleRoot() throws {
+        let bundle = try makeBundleWithNeutralCube(inSubdirectory: false)
+        let image = CIImage(color: .red).cropped(to: CGRect(x: 0, y: 0, width: 8, height: 8))
+        let recipe = EditRecipe(
+            lutID: "neutral_clean",
+            lutStrength: 1.0,
+            exposureDelta: 0.0,
+            temperatureDelta: 0.0,
+            tintDelta: 0.0,
+            highlightsDelta: 0.0,
+            shadowsDelta: 0.0,
+            cropRect: CGRect(x: 0, y: 0, width: 1, height: 1)
+        )
+
+        let output = try EditRenderer(registry: .v1, bundle: bundle).renderPreview(image: image, recipe: recipe)
+
+        XCTAssertEqual(output.extent.width, 8)
+        XCTAssertEqual(output.extent.height, 8)
+    }
+
     func testPartialLUTStrengthPreservesEarlierEdits() throws {
         let bundle = try makeBundleWithNeutralCube(cubeText: blackCubeText)
         let image = CIImage(color: CIColor(red: 0.25, green: 0.25, blue: 0.25)).cropped(to: CGRect(x: 0, y: 0, width: 1, height: 1))
@@ -96,10 +116,14 @@ final class EditRendererTests: XCTestCase {
         XCTAssertGreaterThan(red, 40)
     }
 
-    private func makeBundleWithNeutralCube(cubeText: String? = nil) throws -> Bundle {
+    private func makeBundleWithNeutralCube(cubeText: String? = nil, inSubdirectory: Bool = true) throws -> Bundle {
         let root = FileManager.default.temporaryDirectory.appendingPathComponent("AngelaEditRendererTests.bundle", isDirectory: true)
         try? FileManager.default.removeItem(at: root)
-        try FileManager.default.createDirectory(at: root.appendingPathComponent("LUTs", isDirectory: true), withIntermediateDirectories: true)
+        if inSubdirectory {
+            try FileManager.default.createDirectory(at: root.appendingPathComponent("LUTs", isDirectory: true), withIntermediateDirectories: true)
+        } else {
+            try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        }
         try """
         <?xml version="1.0" encoding="UTF-8"?>
         <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
@@ -112,7 +136,8 @@ final class EditRendererTests: XCTestCase {
         </dict>
         </plist>
         """.write(to: root.appendingPathComponent("Info.plist"), atomically: true, encoding: .utf8)
-        try (cubeText ?? identityCubeText).write(to: root.appendingPathComponent("LUTs/neutral_clean.cube"), atomically: true, encoding: .utf8)
+        let cubePath = inSubdirectory ? "LUTs/neutral_clean.cube" : "neutral_clean.cube"
+        try (cubeText ?? identityCubeText).write(to: root.appendingPathComponent(cubePath), atomically: true, encoding: .utf8)
         return try XCTUnwrap(Bundle(url: root))
     }
 

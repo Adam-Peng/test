@@ -67,8 +67,9 @@ actor DebugDiagnosticsCenter {
     }
 
     func updateFrameDrop(timestamp: Date, reason: String) {
-        snapshot.lastFrameDroppedAt = timestamp
-        snapshot.lastThrottleReason = reason
+        if updateIfNewer(timestamp, current: &snapshot.lastFrameDroppedAt) {
+            snapshot.lastThrottleReason = reason
+        }
         recordEvent(
             subsystem: "frame",
             name: "frame_dropped",
@@ -79,12 +80,11 @@ actor DebugDiagnosticsCenter {
     }
 
     func updateFrameReceived(timestamp: Date) {
-        snapshot.lastFrameReceivedAt = timestamp
+        _ = updateIfNewer(timestamp, current: &snapshot.lastFrameReceivedAt)
     }
 
     func updateFrameAccepted(timestamp: Date) {
-        snapshot.lastFrameReceivedAt = timestamp
-        snapshot.lastFrameProcessedAt = timestamp
+        _ = updateIfNewer(timestamp, current: &snapshot.lastFrameProcessedAt)
         recordEvent(
             subsystem: "frame",
             name: "frame_accepted",
@@ -144,6 +144,10 @@ actor DebugDiagnosticsCenter {
         snapshot.latestInferenceDiagnostics = diagnostics
     }
 
+    func updateLatestInferenceOutput(_ output: String?) {
+        snapshot.latestInferenceOutput = output
+    }
+
     func updateLatestGuidance(_ guidance: PhotoGuidanceResult?) {
         guard let guidance else {
             snapshot.latestGuidanceSummary = [:]
@@ -201,6 +205,7 @@ actor DebugDiagnosticsCenter {
             section("Latest Inference Diagnostics", inferenceDiagnosticsLines()),
             section("Latest Guidance", keyValueLines(snapshot.latestGuidanceSummary)),
             section("Capture And Save State", captureAndSaveLines()),
+            section("Event Summary", eventSummaryLines()),
             section("Events", eventLines())
         ]
         .joined(separator: "\n")
@@ -251,7 +256,7 @@ actor DebugDiagnosticsCenter {
             "inferenceMilliseconds: \(diagnostics.inferenceMilliseconds)",
             "generatedTokens: \(diagnostics.generatedTokens)",
             "errorCode: \(diagnostics.errorCode ?? "")"
-        ]
+        ] + [snapshot.latestInferenceOutput.map { "latestInferenceOutput: \($0)" } ?? "latestInferenceOutput: "]
     }
 
     private func captureAndSaveLines() -> [String] {
@@ -288,6 +293,32 @@ actor DebugDiagnosticsCenter {
             return lines
         }
         .map { $0.joined(separator: " | ") }
+    }
+
+    private func eventSummaryLines() -> [String] {
+        guard !events.isEmpty else {
+            return ["(empty)"]
+        }
+
+        let summary = Dictionary(grouping: events) { event in
+            var key = "\(event.subsystem)/\(event.name)/\(event.status.rawValue)"
+            if let reason = event.details["reason"], !reason.isEmpty {
+                key += " reason=\(reason)"
+            }
+            return key
+        }
+
+        return summary
+            .map { key, groupedEvents in
+                (key: key, count: groupedEvents.count)
+            }
+            .sorted { lhs, rhs in
+                if lhs.count == rhs.count {
+                    return lhs.key < rhs.key
+                }
+                return lhs.count > rhs.count
+            }
+            .map { "\($0.key): \($0.count)" }
     }
 
     private func section(_ title: String, _ lines: [String]) -> String {
@@ -342,5 +373,19 @@ actor DebugDiagnosticsCenter {
         @unknown default:
             return "serious"
         }
+    }
+
+    private func updateIfNewer(_ timestamp: Date, current: inout Date?) -> Bool {
+        guard let existing = current else {
+            current = timestamp
+            return true
+        }
+
+        guard timestamp >= existing else {
+            return false
+        }
+
+        current = timestamp
+        return true
     }
 }

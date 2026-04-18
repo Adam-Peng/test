@@ -116,6 +116,20 @@ void PopulateSingleTokenBatch(llama_batch & batch, llama_token token, llama_pos 
 }
 @end
 
+@implementation AngelaLlamaMtmdInferenceResult
+
+- (instancetype)initWithOutputText:(NSString *)outputText
+                   generatedTokens:(NSInteger)generatedTokens {
+    self = [super init];
+    if (self != nil) {
+        _outputText = [outputText copy];
+        _generatedTokens = generatedTokens;
+    }
+    return self;
+}
+
+@end
+
 @implementation AngelaLlamaMtmdRuntime
 
 - (void)resetState {
@@ -244,10 +258,10 @@ void PopulateSingleTokenBatch(llama_batch & batch, llama_token token, llama_pos 
     return YES;
 }
 
-- (NSString *)runImageInferenceAtPath:(NSString *)imagePath
-                               prompt:(NSString *)prompt
-                            maxTokens:(NSInteger)maxTokens
-                                error:(NSError * _Nullable __autoreleasing *)error {
+- (AngelaLlamaMtmdInferenceResult *)runImageInferenceAtPath:(NSString *)imagePath
+                                                     prompt:(NSString *)prompt
+                                                  maxTokens:(NSInteger)maxTokens
+                                                      error:(NSError * _Nullable __autoreleasing *)error {
     if (_model == nullptr || _context == nullptr || _visionContext == nullptr || _sampler == nullptr || _vocab == nullptr) {
         if (error != nullptr) {
             *error = MakeRuntimeError(AngelaLlamaMtmdRuntimeErrorCodeModelNotLoaded, @"模型还没有完成加载。");
@@ -363,7 +377,8 @@ void PopulateSingleTokenBatch(llama_batch & batch, llama_token token, llama_pos 
           (int)((tDecode - tEval) * 1000),
           (long)generatedTokens,
           (int)((tDecode - tStart) * 1000));
-    return result ?: @"";
+    return [[AngelaLlamaMtmdInferenceResult alloc] initWithOutputText:(result ?: @"")
+                                                      generatedTokens:generatedTokens];
 }
 
 @end

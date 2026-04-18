@@ -3,6 +3,20 @@ import XCTest
 @testable import Angela
 
 final class CameraSessionControllerCompileTests: XCTestCase {
+    func testConfigurationCommitsBeforeStartingSession() {
+        var events: [String] = []
+
+        CameraSessionController.performConfiguration(
+            beginConfiguration: { events.append("begin") },
+            commitConfiguration: { events.append("commit") },
+            isRunning: false,
+            startRunning: { events.append("start") },
+            configure: { events.append("configure") }
+        )
+
+        XCTAssertEqual(events, ["begin", "configure", "commit", "start"])
+    }
+
     func testControllerInitialStateIsIdle() {
         let controller = CameraSessionController()
         XCTAssertEqual(controller.accessState, .notDetermined)

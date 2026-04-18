@@ -7,6 +7,13 @@ enum ModelStatus: Equatable, Sendable {
     case unavailable(String)
 }
 
+struct EditorSession: Identifiable, Equatable, Sendable {
+    var id: String { photo.fileURL.absoluteString }
+
+    let photo: CapturedPhoto
+    let recipe: EditRecipe
+}
+
 @MainActor
 final class CameraViewModel: ObservableObject {
     @Published private(set) var modelStatus: ModelStatus = .checking
@@ -17,6 +24,8 @@ final class CameraViewModel: ObservableObject {
     @Published private(set) var lastGuidance: PhotoGuidanceResult?
 
     private let environment: AppEnvironment
+    private let diagnosticsCenter: DebugDiagnosticsCenter
+    let saveDiagnosticsCenter: DebugDiagnosticsCenter
     private let cameraController: CameraSessionController
     private var analysisService: LiveCameraAnalysisService?
 
@@ -25,9 +34,72 @@ final class CameraViewModel: ObservableObject {
         cameraController: CameraSessionController = CameraSessionController()
     ) {
         self.environment = environment
+        self.diagnosticsCenter = environment.diagnosticsCenter
+        self.saveDiagnosticsCenter = environment.diagnosticsCenter
         self.cameraController = cameraController
         self.cameraController.onAccessStateChange = { [weak self] state in
             self?.accessState = state
+            Task {
+                guard let self else { return }
+                let status: DebugEvent.Status
+                switch state {
+                case .authorized:
+                    status = .success
+                case .denied, .restricted, .unavailable:
+                    status = .failure
+                case .notDetermined:
+                    status = .info
+                }
+
+                await self.diagnosticsCenter.updateCameraAccessState(String(describing: state))
+                await self.diagnosticsCenter.recordEvent(
+                    subsystem: "camera",
+                    name: "access_state_changed",
+                    status: status,
+                    details: ["state": String(describing: state)]
+                )
+            }
+        }
+        self.cameraController.onSessionEvent = { [weak self] name, details in
+            Task {
+                guard let self else { return }
+
+                let status: DebugEvent.Status
+                if details["error"] != nil || [
+                    "access_denied",
+                    "access_restricted",
+                    "access_unavailable",
+                    "capture_rejected",
+                    "capture_failed",
+                    "configure_failed"
+                ].contains(name) {
+                    status = .failure
+                } else if [
+                    "access_authorized",
+                    "capture_completed",
+                    "configure_completed"
+                ].contains(name) {
+                    status = .success
+                } else {
+                    status = .info
+                }
+
+                await self.diagnosticsCenter.updateCameraSessionState(details["state"] ?? name)
+                await self.diagnosticsCenter.recordEvent(
+                    subsystem: "camera",
+                    name: name,
+                    status: status,
+                    details: details
+                )
+
+                if let photoURL = details["photoURL"] {
+                    await self.diagnosticsCenter.updateCaptureURL(photoURL)
+                }
+
+                if let error = details["error"] {
+                    await self.diagnosticsCenter.updateLatestError(error)
+                }
+            }
         }
     }
 
@@ -46,13 +118,28 @@ final class CameraViewModel: ObservableObject {
     }
 
     func capturePhoto() {
+        Task {
+            await diagnosticsCenter.recordEvent(
+                subsystem: "camera",
+                name: "capture_requested",
+                status: .info,
+                details: [:]
+            )
+        }
         cameraController.capturePhoto { [weak self] result in
             Task { @MainActor in
                 if case let .success(photo) = result {
                     self?.capturedPhoto = photo
                 }
+                if case let .failure(error) = result {
+                    await self?.diagnosticsCenter.updateLatestError(error.localizedDescription)
+                }
             }
         }
+    }
+
+    func clearCapturedPhoto() {
+        capturedPhoto = nil
     }
 
     func applyModelResolution(_ result: Result<ModelArtifacts, Error>) {
@@ -67,6 +154,33 @@ final class CameraViewModel: ObservableObject {
     func publishGuidance(_ guidance: PhotoGuidanceResult) {
         lastGuidance = guidance
         visibleSuggestions = Array(guidance.suggestions.sorted { $0.confidence > $1.confidence }.prefix(3))
+        Task {
+            await diagnosticsCenter.updateLatestGuidance(guidance)
+            await diagnosticsCenter.recordEvent(
+                subsystem: "guidance",
+                name: "guidance_published",
+                status: .success,
+                details: [
+                    "sceneType": guidance.sceneType,
+                    "lutID": guidance.lutID
+                ]
+            )
+        }
+    }
+
+    static func makeEditorSession(for photo: CapturedPhoto, guidance: PhotoGuidanceResult?) -> EditorSession {
+        let recipe = guidance.map(PostCaptureAnalysisPipeline.makeRecipe) ?? EditRecipe(
+            lutID: "neutral_clean",
+            lutStrength: 0.65,
+            exposureDelta: 0,
+            temperatureDelta: 0,
+            tintDelta: 0,
+            highlightsDelta: 0,
+            shadowsDelta: 0,
+            cropRect: CGRect(x: 0, y: 0, width: 1, height: 1)
+        )
+
+        return EditorSession(photo: photo, recipe: recipe)
     }
 
     private static func makeAnalysisService(environment: AppEnvironment) -> LiveCameraAnalysisService? {

@@ -2,6 +2,32 @@ import XCTest
 @testable import Angela
 
 final class DebugDiagnosticsCenterTests: XCTestCase {
+    func testBootstrapSeedsSessionMetadataAndRuntimeConfig() async {
+        let center = DebugDiagnosticsCenter()
+        let environment = AppEnvironment(
+            runtimeConfig: .v1,
+            lutRegistry: .v1,
+            modelArtifactResolver: ModelArtifactResolver(bundle: Bundle(for: DebugDiagnosticsCenterTests.self)),
+            diagnosticsCenter: center
+        )
+
+        await DiagnosticsBootstrapper.bootstrap(
+            environment: environment,
+            appVersion: "1.2.3",
+            buildNumber: "45",
+            systemVersion: "26.3.1",
+            deviceModel: "iPhone17,1"
+        )
+
+        let snapshot = await center.snapshotValue()
+
+        XCTAssertEqual(snapshot.appVersion, "1.2.3")
+        XCTAssertEqual(snapshot.buildNumber, "45")
+        XCTAssertEqual(snapshot.systemVersion, "26.3.1")
+        XCTAssertEqual(snapshot.deviceModel, "iPhone17,1")
+        XCTAssertEqual(snapshot.runtimeConfigSummary["liveAnalysisFPS"], "1.0")
+    }
+
     func testFrameReceivedUpdatesSnapshotWithoutAddingAnEvent() async {
         let center = DebugDiagnosticsCenter(now: {
             Date(timeIntervalSinceReferenceDate: 400)
@@ -31,6 +57,7 @@ final class DebugDiagnosticsCenterTests: XCTestCase {
         await center.updateThermalState(.serious, lowPowerMode: true)
         await center.updateCameraAccessState("authorized")
         await center.updateCameraSessionState("running")
+        await center.updateFrameReceived(timestamp: Date(timeIntervalSinceReferenceDate: 101))
         await center.updateFrameAccepted(timestamp: Date(timeIntervalSinceReferenceDate: 101))
         await center.updateFrameDrop(timestamp: Date(timeIntervalSinceReferenceDate: 102), reason: "thermal_throttle")
         await center.updateLatestMetrics(
@@ -50,6 +77,7 @@ final class DebugDiagnosticsCenterTests: XCTestCase {
                 errorCode: nil
             )
         )
+        await center.updateLatestInferenceOutput("attempt1: {\"schema_version\":1}")
         await center.updateLatestGuidance(
             PhotoGuidanceResult(
                 schemaVersion: 1,
@@ -105,6 +133,7 @@ final class DebugDiagnosticsCenterTests: XCTestCase {
         let expectedHistogramCSV: String = expectedHistogramValues.joined(separator: ",")
         XCTAssertEqual(snapshot.latestHistogramCSV, expectedHistogramCSV)
         XCTAssertEqual(snapshot.latestInferenceDiagnostics?.generatedTokens, 92)
+        XCTAssertEqual(snapshot.latestInferenceOutput, "attempt1: {\"schema_version\":1}")
         XCTAssertEqual(snapshot.latestGuidanceSummary["lutID"], "warm_indoor")
         XCTAssertEqual(snapshot.latestCaptureURL, "/tmp/rendered.jpg")
         XCTAssertEqual(snapshot.latestEditorState, "editing")
@@ -145,6 +174,7 @@ final class DebugDiagnosticsCenterTests: XCTestCase {
         XCTAssertTrue(report.contains("0.0625,0.0625"))
         XCTAssertTrue(report.contains("## Latest Inference Diagnostics"))
         XCTAssertTrue(report.contains("generatedTokens: 92"))
+        XCTAssertTrue(report.contains("latestInferenceOutput: attempt1: {\"schema_version\":1}"))
         XCTAssertTrue(report.contains("## Latest Guidance"))
         XCTAssertTrue(report.contains("warm_indoor"))
         XCTAssertTrue(report.contains("## Capture And Save State"))
@@ -152,6 +182,8 @@ final class DebugDiagnosticsCenterTests: XCTestCase {
         XCTAssertTrue(report.contains("latestEditorState: editing"))
         XCTAssertTrue(report.contains("state: saved"))
         XCTAssertTrue(report.contains("render pipeline unavailable"))
+        XCTAssertTrue(report.contains("## Event Summary"))
+        XCTAssertTrue(report.contains("frame/frame_dropped/failure reason=thermal_throttle: 1"))
         XCTAssertTrue(report.contains("## Events"))
         XCTAssertTrue(report.contains("/tmp/rendered.jpg"))
         XCTAssertTrue(report.contains("render_completed"))
@@ -226,5 +258,24 @@ final class DebugDiagnosticsCenterTests: XCTestCase {
         XCTAssertEqual(events.count, 1)
         XCTAssertEqual(events[0].name, "frame_dropped")
         XCTAssertEqual(events[0].timestamp, droppedAt)
+    }
+
+    func testFrameTimestampsDoNotRegressWhenOlderWorkFinishesLater() async {
+        let center = DebugDiagnosticsCenter(now: {
+            Date(timeIntervalSinceReferenceDate: 500)
+        })
+
+        await center.updateFrameReceived(timestamp: Date(timeIntervalSinceReferenceDate: 502))
+        await center.updateFrameReceived(timestamp: Date(timeIntervalSinceReferenceDate: 501))
+        await center.updateFrameAccepted(timestamp: Date(timeIntervalSinceReferenceDate: 503))
+        await center.updateFrameAccepted(timestamp: Date(timeIntervalSinceReferenceDate: 502))
+        await center.updateFrameDrop(timestamp: Date(timeIntervalSinceReferenceDate: 504), reason: "newer")
+        await center.updateFrameDrop(timestamp: Date(timeIntervalSinceReferenceDate: 503), reason: "older")
+
+        let snapshot = await center.snapshotValue()
+        XCTAssertEqual(snapshot.lastFrameReceivedAt, Date(timeIntervalSinceReferenceDate: 502))
+        XCTAssertEqual(snapshot.lastFrameProcessedAt, Date(timeIntervalSinceReferenceDate: 503))
+        XCTAssertEqual(snapshot.lastFrameDroppedAt, Date(timeIntervalSinceReferenceDate: 504))
+        XCTAssertEqual(snapshot.lastThrottleReason, "newer")
     }
 }

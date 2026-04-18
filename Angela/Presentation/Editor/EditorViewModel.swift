@@ -10,6 +10,10 @@ final class EditorViewModel: ObservableObject {
         self.registry = registry
     }
 
+    var selectedProfile: LUTProfile {
+        registry.resolve(recipe.lutID)
+    }
+
     func setExposure(_ value: Double) {
         recipe = EditRecipe(
             lutID: recipe.lutID,

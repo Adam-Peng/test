@@ -3,26 +3,41 @@ import XCTest
 @testable import Angela
 
 final class LiveGuidancePipelineTests: XCTestCase {
+    actor TokenBudgetRecorder {
+        private var values: [Int] = []
+
+        func append(_ value: Int) -> Int {
+            values.append(value)
+            return values.count
+        }
+
+        func snapshot() -> [Int] {
+            values
+        }
+    }
+
     func testMalformedFirstResponseRetriesWithLiveRetryBudget() async throws {
         let input = Self.input(id: UUID(uuidString: "00000000-0000-0000-0000-000000000010")!)
-        var tokenBudgets: [Int] = []
+        let tokenBudgets = TokenBudgetRecorder()
         let pipeline = LiveGuidancePipeline(
             config: .v1,
             promptBuilder: GuidancePromptBuilder(registry: .v1),
             parser: GuidanceParser(registry: .v1),
             infer: { _, _, maxTokens in
-                tokenBudgets.append(maxTokens)
-                if tokenBudgets.count == 1 {
-                    return "not json"
+                let attempt = await tokenBudgets.append(maxTokens)
+                if attempt == 1 {
+                    return VisionInferenceResult(text: "not json", generatedTokens: maxTokens)
                 }
-                return Self.validJSON
+                return VisionInferenceResult(text: Self.validJSON, generatedTokens: maxTokens)
             }
         )
 
         let result = try await pipeline.analyze(input)
 
-        XCTAssertEqual(result?.sceneType, "portrait")
-        XCTAssertEqual(tokenBudgets, [192, 96])
+        XCTAssertEqual(result.guidance?.sceneType, "portrait")
+        XCTAssertEqual(result.generatedTokens, 288)
+        let recordedBudgets = await tokenBudgets.snapshot()
+        XCTAssertEqual(recordedBudgets, [192, 96])
     }
 
     func testStaleResultIsDiscardedWhenNewerFrameWasAccepted() async throws {
@@ -32,13 +47,35 @@ final class LiveGuidancePipelineTests: XCTestCase {
             config: .v1,
             promptBuilder: GuidancePromptBuilder(registry: .v1),
             parser: GuidanceParser(registry: .v1),
-            infer: { _, _, _ in Self.validJSON }
+            infer: { _, _, maxTokens in
+                VisionInferenceResult(text: Self.validJSON, generatedTokens: maxTokens)
+            }
         )
 
         await pipeline.markAcceptedFrame(second.frameID)
         let stale = try await pipeline.analyze(first)
 
-        XCTAssertNil(stale)
+        XCTAssertNil(stale.guidance)
+        XCTAssertEqual(stale.generatedTokens, 0)
+    }
+
+    func testInvalidResponsesPreserveFailureReasonTokensAndRawOutputs() async throws {
+        let input = Self.input(id: UUID(uuidString: "00000000-0000-0000-0000-000000000013")!)
+        let pipeline = LiveGuidancePipeline(
+            config: .v1,
+            promptBuilder: GuidancePromptBuilder(registry: .v1),
+            parser: GuidanceParser(registry: .v1),
+            infer: { _, _, maxTokens in
+                VisionInferenceResult(text: "no json here", generatedTokens: maxTokens)
+            }
+        )
+
+        let result = try await pipeline.analyze(input)
+
+        XCTAssertNil(result.guidance)
+        XCTAssertEqual(result.generatedTokens, 288)
+        XCTAssertEqual(result.failureReason, "invalidData")
+        XCTAssertEqual(result.rawResponses, ["no json here", "no json here"])
     }
 
     private static func input(id: UUID) -> FrameAnalysisInput {

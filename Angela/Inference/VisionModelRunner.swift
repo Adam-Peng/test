@@ -1,5 +1,10 @@
 import Foundation
 
+struct VisionInferenceResult: Equatable, Sendable {
+    let text: String
+    let generatedTokens: Int
+}
+
 actor VisionModelRunner {
     enum RunnerError: Error, Equatable {
         case imageInputMissing
@@ -16,7 +21,7 @@ actor VisionModelRunner {
         self.runtime = runtime
     }
 
-    func infer(imageURL: URL, prompt: String, maxTokens: Int) async throws -> String {
+    func infer(imageURL: URL, prompt: String, maxTokens: Int) async throws -> VisionInferenceResult {
         try Task.checkCancellation()
         if !loaded {
             try runtime.loadModel(atPath: artifacts.modelURL.path, mmprojPath: artifacts.mmprojURL.path)
@@ -26,6 +31,6 @@ actor VisionModelRunner {
         // runtime request can touch llama/mtmd state at a time; FrameAnalysisCoordinator prevents queue buildup.
         let output = try runtime.runImageInference(atPath: imageURL.path, prompt: prompt, maxTokens: maxTokens)
         try Task.checkCancellation()
-        return output
+        return VisionInferenceResult(text: output.outputText, generatedTokens: output.generatedTokens)
     }
 }

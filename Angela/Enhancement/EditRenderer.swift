@@ -66,9 +66,7 @@ final class EditRenderer: @unchecked Sendable {
         }
 
         let profile = registry.resolve(recipe.lutID)
-        let resourceName = (profile.filename as NSString).deletingPathExtension
-        let resourceExtension = (profile.filename as NSString).pathExtension
-        guard let url = bundle.url(forResource: resourceName, withExtension: resourceExtension, subdirectory: "LUTs") else {
+        guard let url = lutResourceURL(for: profile.filename) else {
             throw RenderError.missingLUTResource(profile.filename)
         }
 
@@ -85,6 +83,19 @@ final class EditRenderer: @unchecked Sendable {
         }
 
         return try applyFilter("CIBlendWithAlphaMask", to: image, foreground: lutImage, alpha: strength)
+    }
+
+    private func lutResourceURL(for filename: String) -> URL? {
+        guard let resourceURL = bundle.resourceURL else {
+            return nil
+        }
+
+        let candidates = [
+            resourceURL.appendingPathComponent("LUTs", isDirectory: true).appendingPathComponent(filename),
+            resourceURL.appendingPathComponent(filename)
+        ]
+
+        return candidates.first(where: { FileManager.default.fileExists(atPath: $0.path) })
     }
 
     private func crop(_ image: CIImage, to normalizedRect: CGRect) -> CIImage {
