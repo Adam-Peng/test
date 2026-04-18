@@ -48,11 +48,11 @@ actor LiveGuidancePipeline {
 
     private func analyzeWithoutCleanup(_ input: FrameAnalysisInput) async throws -> AnalysisResult {
         // Retry correctness depends on AngelaLlamaMtmdRuntime clearing llama memory and resetting the sampler at the start of every runImageInference call.
-        if latestAcceptedFrameID == nil {
+        if input.mode == .live, latestAcceptedFrameID == nil {
             latestAcceptedFrameID = input.frameID
         }
 
-        guard latestAcceptedFrameID == input.frameID else {
+        if input.mode == .live, latestAcceptedFrameID != input.frameID {
             return AnalysisResult(guidance: nil, generatedTokens: 0, failureReason: nil, rawResponses: [])
         }
 
@@ -61,7 +61,7 @@ actor LiveGuidancePipeline {
         let retryBudget = input.mode == .live ? config.liveRetryMaxTokens : config.postCaptureRetryMaxTokens
         let firstRun = try await infer(input.imageFileURL, prompt, firstBudget)
 
-        guard latestAcceptedFrameID == input.frameID else {
+        if input.mode == .live, latestAcceptedFrameID != input.frameID {
             return AnalysisResult(guidance: nil, generatedTokens: 0, failureReason: nil, rawResponses: [firstRun.text])
         }
 
@@ -85,7 +85,7 @@ actor LiveGuidancePipeline {
             let retryPrompt = prompt + "\nPrevious response was invalid. Return only the JSON object."
             let retriedRun = try await infer(input.imageFileURL, retryPrompt, retryBudget)
 
-            guard latestAcceptedFrameID == input.frameID else {
+            if input.mode == .live, latestAcceptedFrameID != input.frameID {
                 return AnalysisResult(
                     guidance: nil,
                     generatedTokens: firstRun.generatedTokens + retriedRun.generatedTokens,

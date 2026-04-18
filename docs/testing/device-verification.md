@@ -18,6 +18,18 @@ Preferred validation target: physical devices running iOS 26.3 or newer when ava
 - Confirm Photos contains a new edited image and original capture is not overwritten.
 - Run for three minutes and record thermal state changes and UI responsiveness.
 
+## Debug Dashboard Verification
+
+- Launch Angela on device.
+- Triple-finger tap on the camera screen.
+- Confirm the diagnostics dashboard opens.
+- Confirm the snapshot sections show current thermal state, low power mode, last camera access state, and runtime config values.
+- Capture a photo and confirm the event log records `capture_started` and `capture_completed`.
+- Open the editor and save once successfully.
+- Confirm the event log records `save_started`, `save_render_completed`, and `save_completed`.
+- Tap the copy button, paste into Notes, and confirm the pasted report includes snapshot sections, raw payloads, and full file paths.
+- Tap the clear-log button and confirm events clear while snapshot values remain visible.
+
 ## Matrix
 
 | Device | iOS | Back wide | Front | Ultra-wide/telephoto | Live VLM | Save | Notes |

@@ -44,4 +44,37 @@ final class PostCaptureAnalysisPipelineTests: XCTestCase {
         XCTAssertEqual(input.imageFileURL, photo.fileURL)
         XCTAssertEqual(input.imageSize.width, 1024)
     }
+
+    func testMakesSubjectLedCropCandidatesForPostCaptureInput() {
+        let photo = CapturedPhoto(
+            fileURL: URL(fileURLWithPath: "/tmp/capture.jpg"),
+            createdAt: Date(timeIntervalSince1970: 10)
+        )
+        let metrics = FrameMetrics(
+            averageLuma: 0.4,
+            highlightRatio: 0.1,
+            shadowRatio: 0.2,
+            contrastScore: 0.3,
+            rollDegrees: 0,
+            histogram16: Array(repeating: 0.0625, count: 16)
+        )
+        let subject = CandidateRect(
+            rect: CGRect(x: 0.25, y: 0.2, width: 0.4, height: 0.5),
+            source: "saliency"
+        )
+
+        let input = PostCaptureAnalysisPipeline.makeInput(
+            photo: photo,
+            imageSize: CGSize(width: 1024, height: 768),
+            metrics: metrics,
+            subjectCandidates: [subject]
+        )
+
+        XCTAssertEqual(input.subjectCandidates, [subject])
+        XCTAssertEqual(input.cropCandidates.count, 2)
+        XCTAssertEqual(input.cropCandidates.first?.source, "saliency_expanded")
+        XCTAssertEqual(input.cropCandidates.last?.source, "center")
+        XCTAssertGreaterThan(input.cropCandidates[0].rect.width, subject.rect.width)
+        XCTAssertGreaterThan(input.cropCandidates[0].rect.height, subject.rect.height)
+    }
 }

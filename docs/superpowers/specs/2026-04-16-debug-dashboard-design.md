@@ -32,6 +32,7 @@ Out of scope for this phase:
 - The debug dashboard is hidden behind a triple-finger tap gesture on the main camera screen.
 - The gesture should only be active while the main camera/root experience is visible.
 - The gesture should avoid interfering with normal single-touch camera interactions.
+- SwiftUI's `TapGesture` does not support a finger-count parameter. The entry gesture must be implemented using a `UIViewRepresentable` wrapper around `UITapGestureRecognizer` with `numberOfTouchesRequired = 3`.
 
 ### Diagnostics Screen
 
@@ -91,14 +92,20 @@ The dashboard should surface the latest known values for:
   - last frame received timestamp
   - last frame accepted timestamp
   - last frame dropped timestamp
-  - last throttle decision and reason
+  - last throttle decision and reason (see throttle outcome type below)
 - latest frame metrics
   - average luma
   - highlight ratio
   - shadow ratio
   - contrast score
   - roll degrees
-  - histogram summary or serialized histogram values
+  - raw 16-bin histogram values as a comma-separated list
+- latest inference diagnostics (from existing `InferenceDiagnostics` type)
+  - model loaded state
+  - image prepare milliseconds
+  - inference milliseconds
+  - generated token count
+  - error code
 - latest guidance result
   - raw suggestion list
   - confidence values
@@ -109,10 +116,10 @@ The dashboard should surface the latest known values for:
   - LUT choice
 - capture/editor/save state
   - last capture file URL
-  - editor open/closed state
+  - editor open/closed state (requires explicit open/close recording calls from `RootView`, not observation — `editorSession` is `@State` and cannot be observed externally)
   - current edit recipe
   - last render result
-  - last JPEG encode result
+  - last JPEG encode success/failure (note: `CIContext.jpegRepresentation` returns `Data?` — there is no structured result type, so the diagnostics event must be synthesized inline from the success/failure path in the save flow)
   - last photo-library write result
 - latest error values for each stage
 
@@ -132,7 +139,7 @@ Initial event coverage should include:
 - app launch
 - camera session configure/start/stop/fail
 - frame received
-- frame throttled/skipped
+- frame throttled/skipped (with throttle reason from `ThrottleOutcome`)
 - frame accepted for analysis
 - metrics estimation completed/failed
 - guidance request started/completed/failed
@@ -143,7 +150,7 @@ Initial event coverage should include:
 - JPEG encode completed/failed
 - photo-library write completed/failed
 
-The log must be capped to a fixed maximum event count so memory use stays bounded. When full, the oldest events are dropped.
+The log is capped at **500 events** by default. When full, the oldest events are dropped. This cap may be tuned later based on memory profiling.
 
 ### 4. Report Contents
 
@@ -167,16 +174,39 @@ The generated report must include:
 Add a focused diagnostics layer with these responsibilities:
 
 - `DebugDiagnosticsCenter`
+  - declared as a Swift `actor` for thread-safe access from background dispatch queues, Task continuations, and `@MainActor` contexts
   - main in-memory store
   - owns latest snapshot data and bounded events
   - exposes mutation APIs for recording events and updating state
   - produces the final copyable report string
+  - injected through `AppEnvironment` alongside `RuntimeConfig` and other shared dependencies, avoiding ad-hoc globals
 - `DebugDashboardViewModel`
-  - observes the center
+  - observes the center (using `@MainActor`-isolated published properties derived from center state)
   - formats screen sections for rendering
   - triggers copy and clear actions
 - `DebugDashboardView`
   - renders the full-screen scrollable diagnostics UI
+
+### Throttle Outcome Type
+
+`FrameAnalysisCoordinator.shouldProcessFrame` and `shouldAccept` currently return `Bool`. To support diagnostic events that explain *why* a frame was skipped, these methods should return a structured `ThrottleOutcome` type:
+
+```
+enum ThrottleOutcome: Sendable {
+    case accepted
+    case skipped(SkipReason)
+}
+
+enum SkipReason: String, Sendable {
+    case inferenceBusy
+    case lowPowerMode
+    case thermalCritical
+    case intervalTooShort
+    case insufficientChange
+}
+```
+
+The *caller* (`LiveCameraAnalysisService`) is responsible for recording the diagnostics event based on the returned outcome. The coordinator should not have a direct dependency on the diagnostics center.
 
 ### Integration Points
 
@@ -184,18 +214,19 @@ Instrument at feature boundaries rather than deep internal leaf functions where 
 
 - `RootView`
   - owns dashboard presentation
-  - handles triple-finger tap entry
-  - records editor/save lifecycle events
+  - handles triple-finger tap entry (via `UIViewRepresentable` gesture wrapper)
+  - records editor open/close and save lifecycle events explicitly (editor state is `@State` and not observable by the diagnostics center)
 - `CameraViewModel`
   - records camera lifecycle, guidance publication, capture state, editor session state
 - `CameraSessionController`
   - records configuration/start errors and session status changes
 - `LiveCameraAnalysisService`
-  - records frame receipt, throttle outcomes, metrics completion, guidance request timing, guidance results, and analysis failures
+  - records frame receipt, throttle outcomes (with reason from `ThrottleOutcome`), metrics completion, guidance request timing, guidance results, and analysis failures
 - `FrameAnalysisCoordinator`
-  - exposes enough throttle decision detail to record why frames were skipped or accepted
+  - returns `ThrottleOutcome` from `shouldProcessFrame` and `shouldAccept` to expose structured skip reasons
 - save/render path
   - records render, JPEG encode, and photo-library write stages independently so failures are attributable
+  - JPEG encode instrumentation is inline in the save flow since `CIContext.jpegRepresentation` returns `Data?` with no structured result type
 
 ## Data Modeling
 

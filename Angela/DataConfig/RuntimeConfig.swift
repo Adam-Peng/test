@@ -6,6 +6,7 @@ struct RuntimeConfig: Equatable, Sendable {
     let liveImageLongEdge: Int
     let seriousThermalImageLongEdge: Int
     let postCaptureImageLongEdge: Int
+    let enableFrameDiagnostics: Bool
     let liveMaxTokens: Int
     let liveRetryMaxTokens: Int
     let postCaptureMaxTokens: Int
@@ -18,6 +19,7 @@ struct RuntimeConfig: Equatable, Sendable {
         liveImageLongEdge: 512,
         seriousThermalImageLongEdge: 448,
         postCaptureImageLongEdge: 1024,
+        enableFrameDiagnostics: false,
         liveMaxTokens: 192,
         liveRetryMaxTokens: 96,
         postCaptureMaxTokens: 256,

@@ -53,6 +53,7 @@ actor DebugDiagnosticsCenter {
             "liveImageLongEdge": String(config.liveImageLongEdge),
             "seriousThermalImageLongEdge": String(config.seriousThermalImageLongEdge),
             "postCaptureImageLongEdge": String(config.postCaptureImageLongEdge),
+            "enableFrameDiagnostics": String(config.enableFrameDiagnostics),
             "liveMaxTokens": String(config.liveMaxTokens),
             "liveRetryMaxTokens": String(config.liveRetryMaxTokens),
             "postCaptureMaxTokens": String(config.postCaptureMaxTokens),
@@ -66,32 +67,36 @@ actor DebugDiagnosticsCenter {
         snapshot.lowPowerMode = lowPowerMode
     }
 
-    func updateFrameDrop(timestamp: Date, reason: String) {
+    func updateFrameDrop(timestamp: Date, reason: String, recordEvent shouldRecordEvent: Bool = true) {
         if updateIfNewer(timestamp, current: &snapshot.lastFrameDroppedAt) {
             snapshot.lastThrottleReason = reason
         }
-        recordEvent(
-            subsystem: "frame",
-            name: "frame_dropped",
-            status: .failure,
-            details: ["reason": reason],
-            timestamp: timestamp
-        )
+        if shouldRecordEvent {
+            recordEvent(
+                subsystem: "frame",
+                name: "frame_dropped",
+                status: .failure,
+                details: ["reason": reason],
+                timestamp: timestamp
+            )
+        }
     }
 
     func updateFrameReceived(timestamp: Date) {
         _ = updateIfNewer(timestamp, current: &snapshot.lastFrameReceivedAt)
     }
 
-    func updateFrameAccepted(timestamp: Date) {
+    func updateFrameAccepted(timestamp: Date, recordEvent shouldRecordEvent: Bool = true) {
         _ = updateIfNewer(timestamp, current: &snapshot.lastFrameProcessedAt)
-        recordEvent(
-            subsystem: "frame",
-            name: "frame_accepted",
-            status: .info,
-            details: [:],
-            timestamp: timestamp
-        )
+        if shouldRecordEvent {
+            recordEvent(
+                subsystem: "frame",
+                name: "frame_accepted",
+                status: .info,
+                details: [:],
+                timestamp: timestamp
+            )
+        }
     }
 
     func updateCameraAccessState(_ state: String) {

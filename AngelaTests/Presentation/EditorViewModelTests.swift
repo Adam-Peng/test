@@ -1,4 +1,5 @@
 import CoreGraphics
+import UIKit
 import XCTest
 @testable import Angela
 
@@ -51,5 +52,21 @@ final class EditorViewModelTests: XCTestCase {
         ))
 
         XCTAssertEqual(viewModel.selectedProfile.id, "neutral_clean")
+    }
+
+    func testEditorPreviewLoaderLoadsDownsampledImage() throws {
+        let renderer = UIGraphicsImageRenderer(size: CGSize(width: 1600, height: 1200))
+        let image = renderer.image { context in
+            UIColor.orange.setFill()
+            context.fill(CGRect(x: 0, y: 0, width: 1600, height: 1200))
+        }
+        let data = try XCTUnwrap(image.jpegData(compressionQuality: 1.0))
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString).appendingPathExtension("jpg")
+        try data.write(to: url, options: .atomic)
+
+        let previewImage = try XCTUnwrap(EditorPreviewImageLoader().loadImage(at: url, maxPixelSize: 200))
+
+        XCTAssertLessThanOrEqual(previewImage.cgImage?.width ?? .max, 200)
+        XCTAssertLessThanOrEqual(previewImage.cgImage?.height ?? .max, 200)
     }
 }

@@ -1,8 +1,31 @@
+import ImageIO
 import SwiftUI
 import UIKit
 
+struct EditorPreviewImageLoader {
+    func loadImage(at url: URL, maxPixelSize: Int) -> UIImage? {
+        guard let source = CGImageSourceCreateWithURL(url as CFURL, [kCGImageSourceShouldCache: false] as CFDictionary),
+              let cgImage = CGImageSourceCreateThumbnailAtIndex(
+                source,
+                0,
+                [
+                    kCGImageSourceCreateThumbnailFromImageAlways: true,
+                    kCGImageSourceCreateThumbnailWithTransform: true,
+                    kCGImageSourceShouldCacheImmediately: true,
+                    kCGImageSourceThumbnailMaxPixelSize: maxPixelSize
+                ] as CFDictionary
+              ) else {
+            return nil
+        }
+
+        return UIImage(cgImage: cgImage)
+    }
+}
+
 struct EditorView: View {
     @StateObject var viewModel: EditorViewModel
+    @State private var previewImage: UIImage?
+    @State private var previewLoadFinished = false
     let photoURL: URL
     let onSave: (EditRecipe) -> Void
 
@@ -40,6 +63,16 @@ struct EditorView: View {
                 .padding(.top, 24)
                 .padding(.bottom, 120)
             }
+        }
+        .task(id: photoURL) {
+            let url = photoURL
+            previewImage = nil
+            previewLoadFinished = false
+            let image = await Task.detached(priority: .userInitiated) {
+                EditorPreviewImageLoader().loadImage(at: url, maxPixelSize: 1600)
+            }.value
+            previewImage = image
+            previewLoadFinished = true
         }
         .safeAreaInset(edge: .bottom) {
             HStack(spacing: 16) {
@@ -89,10 +122,14 @@ struct EditorView: View {
                 .foregroundStyle(.white.opacity(0.65))
 
             Group {
-                if let image = UIImage(contentsOfFile: photoURL.path) {
-                    Image(uiImage: image)
+                if let previewImage {
+                    Image(uiImage: previewImage)
                         .resizable()
                         .scaledToFit()
+                } else if FileManager.default.fileExists(atPath: photoURL.path), !previewLoadFinished {
+                    ProgressView()
+                        .tint(.white)
+                        .frame(maxWidth: .infinity, minHeight: 280)
                 } else {
                     VStack(spacing: 10) {
                         Image(systemName: "photo.badge.exclamationmark")

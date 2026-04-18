@@ -6,12 +6,12 @@ final class FrameAnalysisCoordinatorTests: XCTestCase {
         let coordinator = FrameAnalysisCoordinator(config: .v1)
         let start = Date(timeIntervalSinceReferenceDate: 300)
 
-        let first = await coordinator.processingDecisionForTesting(
+        let first = coordinator.processingDecisionForTesting(
             at: start,
             thermalState: .nominal,
             lowPowerMode: false
         )
-        let second = await coordinator.processingDecisionForTesting(
+        let second = coordinator.processingDecisionForTesting(
             at: start.addingTimeInterval(0.2),
             thermalState: .nominal,
             lowPowerMode: false
@@ -24,7 +24,7 @@ final class FrameAnalysisCoordinatorTests: XCTestCase {
     func testThrottleOutcomeExplainsLowPowerSkip() async {
         let coordinator = FrameAnalysisCoordinator(config: .v1)
 
-        let decision = await coordinator.processingDecisionForTesting(
+        let decision = coordinator.processingDecisionForTesting(
             at: Date(timeIntervalSinceReferenceDate: 400),
             thermalState: .nominal,
             lowPowerMode: true
@@ -37,17 +37,17 @@ final class FrameAnalysisCoordinatorTests: XCTestCase {
         let coordinator = FrameAnalysisCoordinator(config: .v1)
         let start = Date(timeIntervalSinceReferenceDate: 100)
 
-        let first = await coordinator.shouldProcessFrameForTesting(
+        let first = coordinator.shouldProcessFrameForTesting(
             at: start,
             thermalState: .nominal,
             lowPowerMode: false
         )
-        let second = await coordinator.shouldProcessFrameForTesting(
+        let second = coordinator.shouldProcessFrameForTesting(
             at: start.addingTimeInterval(0.2),
             thermalState: .nominal,
             lowPowerMode: false
         )
-        let third = await coordinator.shouldProcessFrameForTesting(
+        let third = coordinator.shouldProcessFrameForTesting(
             at: start.addingTimeInterval(1.05),
             thermalState: .nominal,
             lowPowerMode: false
@@ -62,17 +62,17 @@ final class FrameAnalysisCoordinatorTests: XCTestCase {
         let coordinator = FrameAnalysisCoordinator(config: .v1)
         let start = Date(timeIntervalSinceReferenceDate: 200)
 
-        let first = await coordinator.shouldProcessFrameForTesting(
+        let first = coordinator.shouldProcessFrameForTesting(
             at: start,
             thermalState: .serious,
             lowPowerMode: false
         )
-        let second = await coordinator.shouldProcessFrameForTesting(
+        let second = coordinator.shouldProcessFrameForTesting(
             at: start.addingTimeInterval(2.0),
             thermalState: .serious,
             lowPowerMode: false
         )
-        let third = await coordinator.shouldProcessFrameForTesting(
+        let third = coordinator.shouldProcessFrameForTesting(
             at: start.addingTimeInterval(3.1),
             thermalState: .serious,
             lowPowerMode: false
@@ -85,9 +85,9 @@ final class FrameAnalysisCoordinatorTests: XCTestCase {
 
     func testDropsFrameWhenInferenceIsBusy() async {
         let coordinator = FrameAnalysisCoordinator(config: .v1)
-        await coordinator.setInferenceBusyForTesting(true)
+        coordinator.setInferenceBusyForTesting(true)
 
-        let accepted = await coordinator.shouldAcceptFrameForTesting(
+        let accepted = coordinator.shouldAcceptFrameForTesting(
             snapshot: FrameChangeSnapshot(
                 timestamp: Date(),
                 averageLuma: 0.5,

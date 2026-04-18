@@ -1,6 +1,6 @@
 import Foundation
 
-actor FrameAnalysisCoordinator {
+final class FrameAnalysisCoordinator: @unchecked Sendable {
     enum SkipReason: String, Equatable, Sendable {
         case inferenceBusy
         case lowPowerMode
@@ -16,9 +16,10 @@ actor FrameAnalysisCoordinator {
 
     private let config: RuntimeConfig
     private let frameChangePolicy: FrameChangePolicy
+    private let stateLock = NSLock()
     private var lastAcceptedSnapshot: FrameChangeSnapshot?
     private var lastProcessedFrameAt: Date?
-    private var inferenceBusy = false
+    private var inferenceDepth = 0
 
     init(config: RuntimeConfig, frameChangePolicy: FrameChangePolicy = .v1) {
         self.config = config
@@ -38,25 +39,27 @@ actor FrameAnalysisCoordinator {
         thermalState: ProcessInfo.ThermalState,
         lowPowerMode: Bool
     ) -> ThrottleOutcome {
-        guard !inferenceBusy else {
-            return .skipped(.inferenceBusy)
-        }
+        stateLock.withLock {
+            guard inferenceDepth == 0 else {
+                return .skipped(.inferenceBusy)
+            }
 
-        guard !lowPowerMode else {
-            return .skipped(.lowPowerMode)
-        }
+            guard !lowPowerMode else {
+                return .skipped(.lowPowerMode)
+            }
 
-        guard thermalState != .critical else {
-            return .skipped(.thermalCritical)
-        }
+            guard thermalState != .critical else {
+                return .skipped(.thermalCritical)
+            }
 
-        let minimumInterval = minimumFrameInterval(for: thermalState)
-        if let lastProcessedFrameAt, timestamp.timeIntervalSince(lastProcessedFrameAt) < minimumInterval {
-            return .skipped(.intervalTooShort)
-        }
+            let minimumInterval = minimumFrameInterval(for: thermalState)
+            if let lastProcessedFrameAt, timestamp.timeIntervalSince(lastProcessedFrameAt) < minimumInterval {
+                return .skipped(.intervalTooShort)
+            }
 
-        lastProcessedFrameAt = timestamp
-        return .accepted
+            lastProcessedFrameAt = timestamp
+            return .accepted
+        }
     }
 
     func acceptanceOutcome(
@@ -64,37 +67,45 @@ actor FrameAnalysisCoordinator {
         thermalState: ProcessInfo.ThermalState,
         lowPowerMode: Bool
     ) -> ThrottleOutcome {
-        guard !inferenceBusy else {
-            return .skipped(.inferenceBusy)
-        }
+        stateLock.withLock {
+            guard inferenceDepth == 0 else {
+                return .skipped(.inferenceBusy)
+            }
 
-        guard !lowPowerMode else {
-            return .skipped(.lowPowerMode)
-        }
+            guard !lowPowerMode else {
+                return .skipped(.lowPowerMode)
+            }
 
-        guard thermalState != .critical else {
-            return .skipped(.thermalCritical)
-        }
+            guard thermalState != .critical else {
+                return .skipped(.thermalCritical)
+            }
 
-        let accepted = frameChangePolicy.shouldAccept(current: snapshot, previous: lastAcceptedSnapshot)
-        if accepted {
-            lastAcceptedSnapshot = snapshot
-            return .accepted
-        }
+            let accepted = frameChangePolicy.shouldAccept(current: snapshot, previous: lastAcceptedSnapshot)
+            if accepted {
+                lastAcceptedSnapshot = snapshot
+                return .accepted
+            }
 
-        return .skipped(.insufficientChange)
+            return .skipped(.insufficientChange)
+        }
     }
 
     func markInferenceStarted() {
-        inferenceBusy = true
+        stateLock.withLock {
+            inferenceDepth += 1
+        }
     }
 
     func markInferenceFinished() {
-        inferenceBusy = false
+        stateLock.withLock {
+            inferenceDepth = max(0, inferenceDepth - 1)
+        }
     }
 
     func setInferenceBusyForTesting(_ value: Bool) {
-        inferenceBusy = value
+        stateLock.withLock {
+            inferenceDepth = value ? 1 : 0
+        }
     }
 
     func shouldProcessFrameForTesting(at timestamp: Date, thermalState: ProcessInfo.ThermalState, lowPowerMode: Bool) -> Bool {
@@ -120,5 +131,13 @@ actor FrameAnalysisCoordinator {
         }
 
         return 1.0 / fps
+    }
+}
+
+private extension NSLock {
+    func withLock<T>(_ body: () -> T) -> T {
+        lock()
+        defer { unlock() }
+        return body()
     }
 }

@@ -99,4 +99,48 @@ final class CameraViewModelTests: XCTestCase {
 
         XCTAssertEqual(viewModel.visibleSuggestions.map(\.title), ["B", "D", "C"])
     }
+
+    func testBuildEditorSessionPrefersCapturedPhotoGuidance() async {
+        let photo = CapturedPhoto(fileURL: URL(fileURLWithPath: "/tmp/capture.jpg"), createdAt: Date(timeIntervalSinceReferenceDate: 10))
+        let liveGuidance = PhotoGuidanceResult(
+            schemaVersion: 1,
+            sceneType: "portrait",
+            subjectBBox: CGRect(x: 0.2, y: 0.2, width: 0.5, height: 0.5),
+            exposureEVSuggestion: 0.1,
+            whiteBalanceShift: .neutral,
+            cropRect: CGRect(x: 0.05, y: 0.05, width: 0.9, height: 0.9),
+            lutID: "neutral_clean",
+            suggestions: [],
+            confidence: 0.5
+        )
+        let captureGuidance = PhotoGuidanceResult(
+            schemaVersion: 1,
+            sceneType: "backlit",
+            subjectBBox: CGRect(x: 0.2, y: 0.2, width: 0.4, height: 0.4),
+            exposureEVSuggestion: 0.4,
+            whiteBalanceShift: .warmer,
+            cropRect: CGRect(x: 0.1, y: 0.1, width: 0.8, height: 0.8),
+            lutID: "warm_indoor",
+            suggestions: [],
+            confidence: 0.8
+        )
+        let viewModel = CameraViewModel(
+            environment: .testing(bundle: Bundle(for: CameraViewModelTests.self)),
+            postCaptureAnalyzer: StubPostCaptureAnalyzer(guidance: captureGuidance)
+        )
+        viewModel.publishGuidance(liveGuidance)
+
+        let session = await viewModel.buildEditorSession(for: photo)
+
+        XCTAssertEqual(session.photo, photo)
+        XCTAssertEqual(session.recipe, PostCaptureAnalysisPipeline.makeRecipe(from: captureGuidance))
+    }
+}
+
+private struct StubPostCaptureAnalyzer: PostCaptureAnalyzing {
+    let guidance: PhotoGuidanceResult?
+
+    func analyzeCapturedPhoto(_ photo: CapturedPhoto) async -> PhotoGuidanceResult? {
+        guidance
+    }
 }

@@ -9,6 +9,7 @@ final class RuntimeConfigTests: XCTestCase {
         XCTAssertEqual(config.liveImageLongEdge, 512)
         XCTAssertEqual(config.seriousThermalImageLongEdge, 448)
         XCTAssertEqual(config.postCaptureImageLongEdge, 1024)
+        XCTAssertFalse(config.enableFrameDiagnostics)
         XCTAssertEqual(config.liveMaxTokens, 192)
         XCTAssertEqual(config.liveRetryMaxTokens, 96)
         XCTAssertEqual(config.postCaptureMaxTokens, 256)

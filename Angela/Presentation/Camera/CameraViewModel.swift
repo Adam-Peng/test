@@ -14,6 +14,10 @@ struct EditorSession: Identifiable, Equatable, Sendable {
     let recipe: EditRecipe
 }
 
+protocol PostCaptureAnalyzing: Sendable {
+    func analyzeCapturedPhoto(_ photo: CapturedPhoto) async -> PhotoGuidanceResult?
+}
+
 @MainActor
 final class CameraViewModel: ObservableObject {
     @Published private(set) var modelStatus: ModelStatus = .checking
@@ -27,16 +31,19 @@ final class CameraViewModel: ObservableObject {
     private let diagnosticsCenter: DebugDiagnosticsCenter
     let saveDiagnosticsCenter: DebugDiagnosticsCenter
     private let cameraController: CameraSessionController
+    private var postCaptureAnalyzer: PostCaptureAnalyzing?
     private var analysisService: LiveCameraAnalysisService?
 
     init(
         environment: AppEnvironment = .production,
-        cameraController: CameraSessionController = CameraSessionController()
+        cameraController: CameraSessionController = CameraSessionController(),
+        postCaptureAnalyzer: PostCaptureAnalyzing? = nil
     ) {
         self.environment = environment
         self.diagnosticsCenter = environment.diagnosticsCenter
         self.saveDiagnosticsCenter = environment.diagnosticsCenter
         self.cameraController = cameraController
+        self.postCaptureAnalyzer = postCaptureAnalyzer
         self.cameraController.onAccessStateChange = { [weak self] state in
             self?.accessState = state
             Task {
@@ -142,6 +149,12 @@ final class CameraViewModel: ObservableObject {
         capturedPhoto = nil
     }
 
+    func buildEditorSession(for photo: CapturedPhoto) async -> EditorSession {
+        let fallbackGuidance = lastGuidance
+        let guidance = await postCaptureAnalyzer?.analyzeCapturedPhoto(photo) ?? fallbackGuidance
+        return Self.makeEditorSession(for: photo, guidance: guidance)
+    }
+
     func applyModelResolution(_ result: Result<ModelArtifacts, Error>) {
         switch result {
         case .success:
@@ -204,6 +217,7 @@ final class CameraViewModel: ObservableObject {
             config: environment.runtimeConfig,
             exporter: FrameImageExporter(),
             metricsEstimator: FrameMetricsEstimator(),
+            subjectDetector: VisionSubjectDetector(),
             coordinator: FrameAnalysisCoordinator(config: environment.runtimeConfig),
             pipeline: pipeline,
             temporaryImageStore: temporaryImageStore,
@@ -222,6 +236,9 @@ final class CameraViewModel: ObservableObject {
         }
 
         analysisService = service
+        if postCaptureAnalyzer == nil {
+            postCaptureAnalyzer = service
+        }
         cameraController.onVideoFrame = { [weak service] sampleBuffer in
             service?.handle(sampleBuffer: sampleBuffer, orientation: .portrait)
         }

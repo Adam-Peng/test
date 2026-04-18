@@ -278,4 +278,28 @@ final class DebugDiagnosticsCenterTests: XCTestCase {
         XCTAssertEqual(snapshot.lastFrameDroppedAt, Date(timeIntervalSinceReferenceDate: 504))
         XCTAssertEqual(snapshot.lastThrottleReason, "newer")
     }
+
+    func testFrameSnapshotUpdatesCanSkipEventRecording() async {
+        let center = DebugDiagnosticsCenter(now: {
+            Date(timeIntervalSinceReferenceDate: 600)
+        })
+
+        await center.updateFrameAccepted(
+            timestamp: Date(timeIntervalSinceReferenceDate: 601),
+            recordEvent: false
+        )
+        await center.updateFrameDrop(
+            timestamp: Date(timeIntervalSinceReferenceDate: 602),
+            reason: "intervalTooShort",
+            recordEvent: false
+        )
+
+        let snapshot = await center.snapshotValue()
+        let events = await center.eventsSnapshot()
+
+        XCTAssertEqual(snapshot.lastFrameProcessedAt, Date(timeIntervalSinceReferenceDate: 601))
+        XCTAssertEqual(snapshot.lastFrameDroppedAt, Date(timeIntervalSinceReferenceDate: 602))
+        XCTAssertEqual(snapshot.lastThrottleReason, "intervalTooShort")
+        XCTAssertTrue(events.isEmpty)
+    }
 }

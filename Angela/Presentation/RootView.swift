@@ -4,6 +4,7 @@ import SwiftUI
 struct RootView: View {
     @StateObject private var viewModel: CameraViewModel
     @State private var editorSession: EditorSession?
+    @State private var editorPreparationTask: Task<Void, Never>?
     @State private var showingDebugDashboard = false
     @State private var saveErrorMessage: String?
     private let saveService: EditedPhotoSaveService
@@ -34,8 +35,16 @@ struct RootView: View {
                     return
                 }
 
-                editorSession = CameraViewModel.makeEditorSession(for: capturedPhoto, guidance: viewModel.lastGuidance)
-                Task {
+                editorPreparationTask?.cancel()
+                editorPreparationTask = Task {
+                    await viewModel.saveDiagnosticsCenter.updateEditorState("analyzing_capture")
+                    let session = await viewModel.buildEditorSession(for: capturedPhoto)
+                    guard !Task.isCancelled,
+                          viewModel.capturedPhoto?.fileURL == capturedPhoto.fileURL else {
+                        return
+                    }
+
+                    editorSession = session
                     await viewModel.saveDiagnosticsCenter.updateEditorState("editing")
                 }
             }
@@ -81,6 +90,8 @@ struct RootView: View {
     }
 
     private func clearEditor() {
+        editorPreparationTask?.cancel()
+        editorPreparationTask = nil
         editorSession = nil
         viewModel.clearCapturedPhoto()
         Task {
